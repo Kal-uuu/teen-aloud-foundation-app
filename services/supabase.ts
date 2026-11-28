@@ -1,5 +1,4 @@
 // services/supabase.ts
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, Session, User } from '@supabase/supabase-js';
 
@@ -32,7 +31,8 @@ export interface UserProfile {
   display_name: string;
   avatar_url?: string;
   current_streak: number;
-  last_active_date?: string; // 'YYYY-MM-DD'
+  longest_streak?: number;
+  last_quiet_time_date?: string; // 'YYYY-MM-DD'
 }
 
 export const FALLBACK_PROFILE: UserProfile = {
@@ -41,7 +41,8 @@ export const FALLBACK_PROFILE: UserProfile = {
   display_name: 'Kwame',
   avatar_url: 'https://api.dicebear.com/9.x/avataaars/png?seed=KwameTAF',
   current_streak: 7,
-  last_active_date: new Date().toISOString().split('T')[0],
+  longest_streak: 7,
+  last_quiet_time_date: new Date().toISOString().split('T')[0],
 };
 
 export function normalizeUsername(raw: string): string {
@@ -61,7 +62,9 @@ export async function fetchMyProfile(user: User | null): Promise<UserProfile> {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, username, display_name, avatar_url, current_streak, last_active_date')
+    .select(
+      'id, username, display_name, avatar_url, current_streak, longest_streak, last_quiet_time_date'
+    )
     .eq('id', user.id)
     .single();
 
@@ -83,7 +86,8 @@ export async function fetchMyProfile(user: User | null): Promise<UserProfile> {
         fallbackHandle
       )}`,
       current_streak: 1,
-      last_active_date: new Date().toISOString().split('T')[0],
+      longest_streak: 1,
+      last_quiet_time_date: new Date().toISOString().split('T')[0],
     };
   }
 
@@ -107,7 +111,9 @@ export async function signUpWithProfile(params: {
   }
 
   if (!isSupabaseConfigured) {
-    return { error: 'Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY first.' };
+    return {
+      error: 'Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY first.',
+    };
   }
 
   // Ensure unique @username before creating auth user
@@ -148,7 +154,8 @@ export async function signUpWithProfile(params: {
           cleanHandle
         )}`,
         current_streak: 1,
-        last_active_date: new Date().toISOString().split('T')[0],
+        longest_streak: 1,
+        last_quiet_time_date: new Date().toISOString().split('T')[0],
       },
       { onConflict: 'id' }
     );
@@ -162,7 +169,9 @@ export async function signInWithEmail(
   password: string
 ): Promise<{ error?: string }> {
   if (!isSupabaseConfigured) {
-    return { error: 'Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY first.' };
+    return {
+      error: 'Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY first.',
+    };
   }
 
   const { error } = await supabase.auth.signInWithPassword({
@@ -189,11 +198,20 @@ export async function syncUserStreak(
   if (!userId || !isSupabaseConfigured || userId.startsWith('local-')) return;
 
   const todayIso = new Date().toISOString().split('T')[0];
+  const { data: existing } = await supabase
+    .from('profiles')
+    .select('longest_streak')
+    .eq('id', userId)
+    .maybeSingle();
+
+  const nextLongest = Math.max(existing?.longest_streak ?? 0, currentStreak);
+
   await supabase
     .from('profiles')
     .update({
       current_streak: currentStreak,
-      last_active_date: todayIso,
+      longest_streak: nextLongest,
+      last_quiet_time_date: todayIso,
     })
     .eq('id', userId);
 }
@@ -456,9 +474,17 @@ export async function fetchFriendStreaks(
     .select(
       `
       id,
+      user_a,
+      user_b,
       shared_streak,
       status,
-      friend:profiles!friend_streaks_friend_id_fkey (
+      friend_a:profiles!friend_streaks_user_a_fkey (
+        id,
+        username,
+        display_name,
+        avatar_url
+      ),
+      friend_b:profiles!friend_streaks_user_b_fkey (
         id,
         username,
         display_name,
@@ -466,20 +492,21 @@ export async function fetchFriendStreaks(
       )
     `
     )
-    .eq('user_id', userId);
+    .or(`user_a.eq.${userId},user_b.eq.${userId}`);
 
   if (error || !data || data.length === 0) {
     return INITIAL_FRIEND_STREAKS;
   }
 
   return data.map((row: any) => {
-    const handle = normalizeUsername(row.friend?.username || 'friend');
+    const otherProfile = row.user_a === userId ? row.friend_b : row.friend_a;
+    const handle = normalizeUsername(otherProfile?.username || 'friend');
     return {
       id: row.id,
       username: `@${handle}`,
-      display_name: row.friend?.display_name || handle,
+      display_name: otherProfile?.display_name || handle,
       avatar_url:
-        row.friend?.avatar_url ||
+        otherProfile?.avatar_url ||
         `https://api.dicebear.com/9.x/avataaars/png?seed=${encodeURIComponent(handle)}`,
       shared_streak: row.shared_streak ?? 1,
       status: row.status === 'pending' ? 'pending' : 'accepted',
@@ -500,29 +527,22 @@ export async function addFriendStreakByUsername(
 
   if (!isSupabaseConfigured || !currentUserId || currentUserId.startsWith('local-')) {
     return {
-      friend: {
-        id: `fr-${Date.now()}`,
-        username: formattedHandle,
-        display_name: cleaned
-          .split('_')
-          .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-          .join(' '),
-        avatar_url: `https://api.dicebear.com/9.x/avataaars/png?seed=${encodeURIComponent(
-          cleaned
-        )}`,
-        shared_streak: 1,
-        status: 'accepted',
-      },
+      error: 'Sign in to your Teens Aloud account before adding a friend streak.',
     };
   }
 
+  // 1. Case-insensitive lookup on public.profiles
   const { data: targetProfile, error: profileErr } = await supabase
     .from('profiles')
     .select('id, username, display_name, avatar_url, current_streak')
-    .eq('username', cleaned)
-    .single();
+    .ilike('username', cleaned)
+    .maybeSingle();
 
-  if (profileErr || !targetProfile) {
+  if (profileErr) {
+    return { error: `Lookup failed: ${profileErr.message}` };
+  }
+
+  if (!targetProfile) {
     return { error: `No Teens Aloud member found with ${formattedHandle}.` };
   }
 
@@ -530,11 +550,25 @@ export async function addFriendStreakByUsername(
     return { error: 'You cannot add your own @username as a friend streak.' };
   }
 
+  // 2. Check if a friend streak already exists in either direction (user_a <-> user_b)
+  const { data: existingPair } = await supabase
+    .from('friend_streaks')
+    .select('id')
+    .or(
+      `and(user_a.eq.${currentUserId},user_b.eq.${targetProfile.id}),and(user_a.eq.${targetProfile.id},user_b.eq.${currentUserId})`
+    )
+    .maybeSingle();
+
+  if (existingPair) {
+    return { error: `${formattedHandle} is already in your Friend Streaks.` };
+  }
+
+  // 3. Insert new friend streak row
   const { data: inserted, error: insertErr } = await supabase
     .from('friend_streaks')
     .insert({
-      user_id: currentUserId,
-      friend_id: targetProfile.id,
+      user_a: currentUserId,
+      user_b: targetProfile.id,
       shared_streak: 1,
       status: 'accepted',
     })

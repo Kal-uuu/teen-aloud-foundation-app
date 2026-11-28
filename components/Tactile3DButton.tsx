@@ -1,60 +1,48 @@
 // components/Tactile3DButton.tsx
-import React, { useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import React from 'react';
+import { TouchableOpacity, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Haptics from 'expo-haptics';
 
 interface Props {
   title: string;
   onPress: () => void;
-  variant?: 'gradient' | 'blue' | 'orange';
+  disabled?: boolean;
   className?: string;
 }
 
 export function Tactile3DButton({
   title,
   onPress,
-  variant = 'gradient',
+  disabled = false,
   className = '',
 }: Props) {
-  const [pressed, setPressed] = useState(false);
-
-  const lipBg =
-    variant === 'orange' ? 'bg-taf-orangeDark' : 'bg-taf-blueDark';
-
-  const colors: [string, string] =
-    variant === 'gradient'
-      ? ['#0C85C7', '#EF8324']
-      : variant === 'orange'
-      ? ['#EF8324', '#EF8324']
-      : ['#0C85C7', '#0C85C7'];
-
   return (
-    <Pressable
-      onPressIn={() => {
-        setPressed(true);
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }}
-      onPressOut={() => setPressed(false)}
+    <TouchableOpacity
+      activeOpacity={0.85}
       onPress={onPress}
-      className={`rounded-xl ${lipBg} ${pressed ? 'translate-y-[2px] pb-[2px]' : 'pb-[4px]'} ${className}`}
+      disabled={disabled}
+      className={className}
     >
-      <LinearGradient
-        colors={colors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
-        style={{
-          borderRadius: 11,
-          paddingVertical: 10,
-          paddingHorizontal: 20,
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderTopWidth: 1,
-          borderTopColor: 'rgba(255, 255, 255, 0.35)',
-        }}
-      >
-        <Text className="text-white font-bold text-sm">{title}</Text>
-      </LinearGradient>
-    </Pressable>
+      <View className="bg-[#7A3806] rounded-2xl pb-[3px] opacity-100">
+        <LinearGradient
+          colors={disabled ? ['#64748B', '#475569'] : ['#0C85C7', '#EF8324']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={{
+            paddingVertical: 12,
+            paddingHorizontal: 18,
+            borderRadius: 14,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderTopWidth: 1,
+            borderTopColor: 'rgba(255,255,255,0.35)',
+          }}
+        >
+          <Text className="text-sm font-extrabold text-white tracking-wide">
+            {title}
+          </Text>
+        </LinearGradient>
+      </View>
+    </TouchableOpacity>
   );
 }

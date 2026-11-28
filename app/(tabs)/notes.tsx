@@ -1,5 +1,5 @@
 // app/(tabs)/notes.tsx
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,12 +8,20 @@ import {
   Image,
   Modal,
   TextInput,
+  useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Flame, Check, Plus, ChevronRight, X } from 'lucide-react-native';
+import {
+  Flame,
+  Check,
+  Plus,
+  ChevronRight,
+  X,
+  CheckCircle2,
+} from 'lucide-react-native';
 import { useAuth } from '../../providers/AuthProvider';
 import { ThemeToggleButton } from '../../components/ThemeToggleButton';
 import { Tactile3DButton } from '../../components/Tactile3DButton';
@@ -48,6 +56,8 @@ function formatGroupDate(isoDate: string) {
 }
 
 export default function NotesScreen() {
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const db = useSQLiteContext();
   const { user, profile } = useAuth();
   const todayIso = new Date().toISOString().split('T')[0];
@@ -60,6 +70,9 @@ export default function NotesScreen() {
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [usernameInput, setUsernameInput] = useState('');
   const [friendError, setFriendError] = useState('');
+  const [friendSuccess, setFriendSuccess] = useState('');
+  const [isAddingFriend, setIsAddingFriend] = useState(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -70,6 +83,12 @@ export default function NotesScreen() {
       active = false;
     };
   }, [user?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   const loadNotes = useCallback(async () => {
     const sectionArg = activeFilter === 'all' ? undefined : activeFilter;
@@ -94,9 +113,22 @@ export default function NotesScreen() {
     return Array.from(map.entries());
   }, [notes]);
 
-  const handleAddFriend = async () => {
+  const closeAddModal = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    setAddModalVisible(false);
     setFriendError('');
+    setFriendSuccess('');
+  };
+
+  const handleAddFriend = async () => {
+    if (isAddingFriend) return;
+    setFriendError('');
+    setFriendSuccess('');
+    setIsAddingFriend(true);
+
     const result = await addFriendStreakByUsername(user?.id ?? null, usernameInput);
+    setIsAddingFriend(false);
+
     if (result.error || !result.friend) {
       setFriendError(result.error || 'Could not add friend.');
       return;
@@ -110,9 +142,17 @@ export default function NotesScreen() {
       return;
     }
 
-    setFriends((prev) => [...prev, result.friend!]);
+    const addedFriend = result.friend;
+    setFriends((prev) => [...prev, addedFriend]);
     setUsernameInput('');
-    setAddModalVisible(false);
+    setFriendSuccess(
+      `Added ${addedFriend.display_name} (${addedFriend.username})! Friend streak started.`
+    );
+
+    closeTimerRef.current = setTimeout(() => {
+      setAddModalVisible(false);
+      setFriendSuccess('');
+    }, 1500);
   };
 
   const renderSectionBadge = (section: NoteSection, label: string) => {
@@ -233,6 +273,7 @@ export default function NotesScreen() {
             activeOpacity={0.85}
             onPress={() => {
               setFriendError('');
+              setFriendSuccess('');
               setAddModalVisible(true);
             }}
             className="bg-[#7A3806] rounded-full pb-[2.5px]"
@@ -411,7 +452,7 @@ export default function NotesScreen() {
         visible={addModalVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setAddModalVisible(false)}
+        onRequestClose={closeAddModal}
       >
         <View className="flex-1 bg-black/75 justify-center px-5">
           <View className="rounded-3xl p-5 bg-white dark:bg-[#0D1624] border border-slate-200 dark:border-slate-800 border-b-4 border-b-slate-300 dark:border-b-black">
@@ -419,7 +460,7 @@ export default function NotesScreen() {
               <Text className="text-lg font-extrabold text-slate-900 dark:text-white">
                 Add Friend Streak
               </Text>
-              <TouchableOpacity onPress={() => setAddModalVisible(false)}>
+              <TouchableOpacity onPress={closeAddModal}>
                 <X size={20} color="#94A3B8" />
               </TouchableOpacity>
             </View>
@@ -428,18 +469,32 @@ export default function NotesScreen() {
               Enter a friend&apos;s unique @username to start a shared Quiet Time streak.
             </Text>
 
-            <TextInput
-              value={usernameInput}
-              onChangeText={(val) => {
-                setUsernameInput(val);
-                setFriendError('');
-              }}
-              placeholder="@kwame_taf"
-              placeholderTextColor="#64748B"
-              autoCapitalize="none"
-              autoCorrect={false}
-              className="mt-4 px-4 py-3 rounded-xl bg-slate-100 dark:bg-[#070C14] border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-900 dark:text-white"
-            />
+            <View className="mt-4 flex-row items-center px-3.5 rounded-xl bg-slate-100 dark:bg-[#111B2E] border-2 border-sky-500/70 dark:border-sky-400/70">
+              <Text className="text-base font-extrabold text-[#0C85C7] dark:text-sky-400 mr-1.5">
+                @
+              </Text>
+              <TextInput
+                value={usernameInput}
+                onChangeText={(val) => {
+                  setUsernameInput(val.replace(/^@+/, ''));
+                  setFriendError('');
+                  setFriendSuccess('');
+                }}
+                placeholder="kwame_taf"
+                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                selectionColor={isDark ? '#38BDF8' : '#0C85C7'}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoFocus
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  fontSize: 15,
+                  fontWeight: '700',
+                  color: isDark ? '#FFFFFF' : '#0F172A',
+                }}
+              />
+            </View>
 
             {friendError ? (
               <Text className="text-xs font-semibold text-amber-500 mt-2">
@@ -447,8 +502,27 @@ export default function NotesScreen() {
               </Text>
             ) : null}
 
+            {friendSuccess ? (
+              <View className="flex-row items-center gap-2 mt-2.5 px-3 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40">
+                <CheckCircle2 size={16} color="#10B981" />
+                <Text className="flex-1 text-xs font-bold text-emerald-400">
+                  {friendSuccess}
+                </Text>
+              </View>
+            ) : null}
+
             <View className="mt-4">
-              <Tactile3DButton title="Start Friend Streak" onPress={handleAddFriend} />
+              <Tactile3DButton
+                title={
+                  friendSuccess
+                    ? 'Added!'
+                    : isAddingFriend
+                    ? 'Adding...'
+                    : 'Start Friend Streak'
+                }
+                disabled={isAddingFriend || Boolean(friendSuccess)}
+                onPress={handleAddFriend}
+              />
             </View>
           </View>
         </View>
