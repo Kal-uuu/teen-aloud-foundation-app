@@ -9,6 +9,8 @@ const SUPABASE_ANON_KEY =
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
   'your-anon-key';
 
+export const ONBOARDED_STORAGE_KEY = 'teens_aloud_has_onboarded_v1';
+
 export const isSupabaseConfigured =
   !SUPABASE_URL.includes('your-project') &&
   !SUPABASE_ANON_KEY.includes('your-anon-key');
@@ -47,6 +49,22 @@ export const FALLBACK_PROFILE: UserProfile = {
 
 export function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase().replace(/^@+/, '');
+}
+
+export async function isUsernameAvailable(username: string): Promise<boolean> {
+  const clean = normalizeUsername(username);
+  if (!/^[a-z0-9_]{3,20}$/.test(clean) || !isSupabaseConfigured) {
+    return false;
+  }
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('username', clean)
+    .maybeSingle();
+
+  if (error) return false;
+  return !data;
 }
 
 export async function getCurrentSession(): Promise<Session | null> {

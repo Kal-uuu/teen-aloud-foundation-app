@@ -1,5 +1,5 @@
 // app/(tabs)/podcast.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
+  useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -22,7 +23,18 @@ import {
   fetchMediaBySection,
 } from '../../services/supabase';
 
+const DARK_UNDER_SHADOW = {
+  shadowColor: '#000000',
+  shadowOffset: { width: 0, height: 6 },
+  shadowOpacity: 0.65,
+  shadowRadius: 8,
+  elevation: 6,
+};
+
+const TOPIC_PILL_HEIGHT = 36;
+
 export default function PodcastScreen() {
+  const isDark = useColorScheme() === 'dark';
   const todayIso = new Date().toISOString().split('T')[0];
 
   const [topics, setTopics] = useState<TopicItem[]>(FALLBACK_PODCAST_TOPICS || []);
@@ -47,10 +59,20 @@ export default function PodcastScreen() {
     };
   }, []);
 
+  const sharedPillWidth = useMemo(() => {
+    const maxChars = topics.reduce(
+      (max, item) => Math.max(max, (item.name || '').length),
+      0
+    );
+    return Math.max(92, Math.min(164, maxChars * 7.2 + 28));
+  }, [topics]);
+
   const filteredEpisodes =
     selectedTopicId === 'all'
       ? episodes
       : episodes.filter((ep) => ep.topic_id === selectedTopicId);
+
+  const darkShadow = isDark ? DARK_UNDER_SHADOW : undefined;
 
   return (
     <SafeAreaView className="flex-1 bg-[#F7FAFC] dark:bg-[#05080F]">
@@ -82,7 +104,7 @@ export default function PodcastScreen() {
             Real conversations. Faith for everyday life.
           </Text>
 
-          {/* TOPIC FILTER PILLS */}
+          {/* TOPIC FILTER PILLS (UNIFORM SIZE + FULL TEXT VISIBILITY) */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -92,24 +114,42 @@ export default function PodcastScreen() {
               const isSelected = topic.id === selectedTopicId;
               if (isSelected) {
                 return (
-                  <View key={topic.id} className="bg-[#7A3806] rounded-full pb-[3px]">
+                  <TouchableOpacity
+                    key={topic.id}
+                    activeOpacity={0.88}
+                    onPress={() => setSelectedTopicId(topic.id)}
+                    style={[
+                      darkShadow,
+                      {
+                        width: sharedPillWidth,
+                        height: TOPIC_PILL_HEIGHT,
+                        borderRadius: 999,
+                      },
+                    ]}
+                  >
                     <LinearGradient
                       colors={['#0C85C7', '#EF8324']}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 0 }}
                       style={{
-                        paddingHorizontal: 18,
-                        paddingVertical: 8,
+                        width: '100%',
+                        height: '100%',
+                        paddingHorizontal: 10,
                         borderRadius: 999,
-                        borderTopWidth: 1,
-                        borderTopColor: 'rgba(255,255,255,0.35)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
                       }}
                     >
-                      <Text className="text-xs font-extrabold text-white">
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.82}
+                        className="text-xs font-extrabold text-white text-center"
+                      >
                         {topic.name}
                       </Text>
                     </LinearGradient>
-                  </View>
+                  </TouchableOpacity>
                 );
               }
 
@@ -117,9 +157,21 @@ export default function PodcastScreen() {
                 <TouchableOpacity
                   key={topic.id}
                   onPress={() => setSelectedTopicId(topic.id)}
-                  className="px-4 py-2 rounded-full bg-white dark:bg-[#0D1624] border border-slate-200/90 dark:border-slate-800 border-b-[3px] border-b-slate-300/90 dark:border-b-black"
+                  style={[
+                    darkShadow,
+                    {
+                      width: sharedPillWidth,
+                      height: TOPIC_PILL_HEIGHT,
+                    },
+                  ]}
+                  className="px-2.5 rounded-full items-center justify-center bg-white dark:bg-[#0D1624] border border-slate-200/90 dark:border-slate-800"
                 >
-                  <Text className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}
+                    className="text-xs font-bold text-slate-600 dark:text-slate-300 text-center"
+                  >
                     {topic.name}
                   </Text>
                 </TouchableOpacity>
@@ -154,10 +206,11 @@ export default function PodcastScreen() {
                   onPress={() => setActiveEpisode(ep)}
                 >
                   <View
-                    className={`flex-row items-center justify-between p-3 rounded-2xl border border-b-4 ${
+                    style={darkShadow}
+                    className={`flex-row items-center justify-between p-3 rounded-2xl border ${
                       isCurrent
-                        ? 'bg-[#EBF6FF] dark:bg-[#0A1B2E] border-[#C8E4FA] dark:border-sky-800/80 border-b-[#B5D9F7] dark:border-b-[#040B14]'
-                        : 'bg-white dark:bg-[#0D1624] border-slate-200/90 dark:border-slate-800/90 border-b-slate-300/90 dark:border-b-black'
+                        ? 'bg-[#EBF6FF] dark:bg-[#0A1B2E] border-[#C8E4FA] dark:border-sky-800/80'
+                        : 'bg-white dark:bg-[#0D1624] border-slate-200/90 dark:border-slate-800/90'
                     }`}
                   >
                     <View className="flex-row items-center gap-3.5 flex-1 pr-2">
@@ -172,8 +225,6 @@ export default function PodcastScreen() {
                             borderRadius: 14,
                             alignItems: 'center',
                             justifyContent: 'center',
-                            borderTopWidth: 1,
-                            borderTopColor: 'rgba(255,255,255,0.35)',
                           }}
                         >
                           <Text className="text-white font-black text-base leading-tight">

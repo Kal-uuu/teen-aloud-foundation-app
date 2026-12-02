@@ -1,16 +1,24 @@
 // providers/AuthProvider.tsx
-import { Session, User } from '@supabase/supabase-js';
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Session, User } from '@supabase/supabase-js';
 import {
-    FALLBACK_PROFILE,
-    UserProfile,
-    fetchMyProfile,
-    getCurrentSession,
-    signInWithEmail,
-    signOutUser,
-    signUpWithProfile,
-    supabase,
-    syncUserStreak,
+  UserProfile,
+  FALLBACK_PROFILE,
+  ONBOARDED_STORAGE_KEY,
+  fetchMyProfile,
+  signInWithEmail,
+  signOutUser,
+  signUpWithProfile,
+  supabase,
+  syncUserStreak,
 } from '../services/supabase';
 
 interface AuthContextValue {
@@ -18,128 +26,200 @@ interface AuthContextValue {
   user: User | null;
   profile: UserProfile;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<{ error?: string }>;
+  isFirstTimeUser: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
+  markOnboarded: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   signUp: (params: {
     email: string;
     password: string;
-    displayName: string;
     username: string;
-  }) => Promise<{ error?: string; needsEmailConfirm?: boolean }>;
+    displayName: string;
+  }) => Promise<{ ok: boolean; error?: string; needsEmailConfirm?: boolean }>;
   signOut: () => Promise<void>;
   updateStreak: (nextStreak: number) => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextValue>({
-  session: null,
-  user: null,
-  profile: FALLBACK_PROFILE,
-  loading: true,
-  signIn: async () => ({}),
-  signUp: async () => ({}),
-  signOut: async () => {},
-  updateStreak: async () => {},
-  refreshProfile: async () => {},
-});
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile>(FALLBACK_PROFILE);
   const [loading, setLoading] = useState(true);
+  const [isFirstTimeUser, setIsFirstTimeUser] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  const loadUserAndProfile = useCallback(async (activeSession: Session | null) => {
-    setSession(activeSession);
-    const currentUser = activeSession?.user ?? null;
-    setUser(currentUser);
-    const prof = await fetchMyProfile(currentUser);
-    setProfile(prof);
-    setLoading(false);
+  const clearAuthError = useCallback(() => setAuthError(null), []);
+
+  const markOnboarded = useCallback(async () => {
+    await AsyncStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+    setIsFirstTimeUser(false);
+  }, []);
+
+  const hydrateProfile = useCallback(async (activeUser: User | null) => {
+    const resolved = await fetchMyProfile(activeUser);
+    setProfile(resolved);
   }, []);
 
   useEffect(() => {
     let mounted = true;
 
-    getCurrentSession().then((initialSession) => {
-      if (mounted) loadUserAndProfile(initialSession);
+    Promise.all([
+      supabase.auth.getSession(),
+      AsyncStorage.getItem(ONBOARDED_STORAGE_KEY),
+    ]).then(async ([{ data }, onboardedFlag]) => {
+      if (!mounted) return;
+      const currentSession = data.session ?? null;
+      setSession(currentSession);
+      setUser(currentSession?.user ?? null);
+
+      if (currentSession?.user) {
+        await AsyncStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+        setIsFirstTimeUser(false);
+        await hydrateProfile(currentSession.user);
+      } else {
+        setIsFirstTimeUser(onboardedFlag !== 'true');
+        setProfile(FALLBACK_PROFILE);
+      }
+
+      if (mounted) setLoading(false);
     });
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (mounted) loadUserAndProfile(nextSession);
-    });
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      async (_event, nextSession) => {
+        if (!mounted) return;
+        setSession(nextSession);
+        setUser(nextSession?.user ?? null);
+        if (nextSession?.user) {
+          await AsyncStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+          setIsFirstTimeUser(false);
+        }
+        await hydrateProfile(nextSession?.user ?? null);
+        if (mounted) setLoading(false);
+      }
+    );
 
     return () => {
       mounted = false;
-      subscription.unsubscribe();
+      authListener.subscription.unsubscribe();
     };
-  }, [loadUserAndProfile]);
+  }, [hydrateProfile]);
 
-  const signIn = async (email: string, password: string) => {
-    const res = await signInWithEmail(email, password);
-    if (!res.error) {
-      const s = await getCurrentSession();
-      await loadUserAndProfile(s);
-    }
-    return res;
-  };
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      setAuthError(null);
+      const { error } = await signInWithEmail(email, password);
+      if (error) {
+        setAuthError(error);
+        return { ok: false, error };
+      }
 
-  const signUp = async (params: {
-    email: string;
-    password: string;
-    displayName: string;
-    username: string;
-  }) => {
-    const res = await signUpWithProfile(params);
-    if (!res.error) {
-      const s = await getCurrentSession();
-      await loadUserAndProfile(s);
-    }
-    return res;
-  };
+      await markOnboarded();
+      return { ok: true };
+    },
+    [markOnboarded]
+  );
 
-  const signOut = async () => {
+  const signUp = useCallback(
+    async ({
+      email,
+      password,
+      username,
+      displayName,
+    }: {
+      email: string;
+      password: string;
+      username: string;
+      displayName: string;
+    }) => {
+      setAuthError(null);
+      const { error, needsEmailConfirm } = await signUpWithProfile({
+        email,
+        password,
+        username,
+        displayName,
+      });
+
+      if (error) {
+        setAuthError(error);
+        return { ok: false, error };
+      }
+
+      await markOnboarded();
+      return { ok: true, needsEmailConfirm };
+    },
+    [markOnboarded]
+  );
+
+  const signOut = useCallback(async () => {
+    setAuthError(null);
     await signOutUser();
     setSession(null);
     setUser(null);
     setProfile(FALLBACK_PROFILE);
-  };
+  }, []);
 
-  const updateStreak = async (nextStreak: number) => {
-    const todayIso = new Date().toISOString().split('T')[0];
-    setProfile((prev) => ({
-      ...prev,
-      current_streak: nextStreak,
-      last_active_date: todayIso,
-    }));
-    await syncUserStreak(user?.id ?? null, nextStreak);
-  };
+  const updateStreak = useCallback(
+    async (nextStreak: number) => {
+      const safeStreak = Math.max(0, nextStreak);
+      setProfile((prev) => ({
+        ...prev,
+        current_streak: safeStreak,
+        longest_streak: Math.max(prev.longest_streak ?? 0, safeStreak),
+      }));
 
-  const refreshProfile = async () => {
-    const prof = await fetchMyProfile(user);
-    setProfile(prof);
-  };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        session,
-        user,
-        profile,
-        loading,
-        signIn,
-        signUp,
-        signOut,
-        updateStreak,
-        refreshProfile,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+      await syncUserStreak(user?.id ?? null, safeStreak);
+    },
+    [user?.id]
   );
+
+  const refreshProfile = useCallback(async () => {
+    await hydrateProfile(user);
+  }, [hydrateProfile, user]);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      session,
+      user,
+      profile,
+      loading,
+      isFirstTimeUser,
+      authError,
+      clearAuthError,
+      markOnboarded,
+      signIn,
+      signUp,
+      signOut,
+      updateStreak,
+      refreshProfile,
+    }),
+    [
+      session,
+      user,
+      profile,
+      loading,
+      isFirstTimeUser,
+      authError,
+      clearAuthError,
+      markOnboarded,
+      signIn,
+      signUp,
+      signOut,
+      updateStreak,
+      refreshProfile,
+    ]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
-  return useContext(AuthContext);
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used inside AuthProvider');
+  }
+  return ctx;
 }

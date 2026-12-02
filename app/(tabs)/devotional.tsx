@@ -68,9 +68,10 @@ export default function DevotionalScreen() {
     };
   }, [selectedDate]);
 
-  useEffect(() => {
+  const handleSelectDate = (date: string) => {
+    setSelectedDate(date);
     setStreakAdvancedToday(false);
-  }, [selectedDate]);
+  };
 
   const handleShareVerse = async () => {
     await Share.share({
@@ -181,7 +182,7 @@ export default function DevotionalScreen() {
               return (
                 <TouchableOpacity
                   key={item.iso}
-                  onPress={() => setSelectedDate(item.iso)}
+                  onPress={() => handleSelectDate(item.iso)}
                   className="items-center py-2 px-1.5"
                 >
                   <Text className="text-[11px] font-semibold text-slate-400 mb-1">
@@ -195,7 +196,7 @@ export default function DevotionalScreen() {
             })}
 
             <TouchableOpacity
-              onPress={() => setSelectedDate(todayIso)}
+              onPress={() => handleSelectDate(todayIso)}
               className="w-9 h-9 rounded-xl bg-white dark:bg-[#0D1624] border border-slate-200 dark:border-sky-900/70 border-b-[3px] border-b-slate-300 dark:border-b-black items-center justify-center"
             >
               <Calendar size={17} color="#64748B" />
