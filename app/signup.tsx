@@ -87,7 +87,7 @@ export default function FirstTimeSignUpScreen() {
           <View className="flex-row items-center gap-2 mb-2">
             <Sparkles size={15} color="#0C85C7" />
             <Text className="text-[10px] font-extrabold tracking-widest text-[#0C85C7] dark:text-sky-400">
-              TEENS ALOUD / QUIET TIME
+              M633 DEVOTIONAL
             </Text>
           </View>
 

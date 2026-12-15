@@ -96,7 +96,7 @@ export default function PodcastScreen() {
               numberOfLines={1}
               className="flex-1 pr-3 text-[10px] font-bold tracking-widest text-slate-400 dark:text-slate-400"
             >
-              TEENS ALOUD / LISTEN & GROW
+              M633 DEVOTIONAL / LISTEN & GROW
             </Text>
             <View className="shrink-0">
               <ThemeToggleButton />

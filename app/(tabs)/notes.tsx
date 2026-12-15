@@ -208,7 +208,7 @@ export default function NotesScreen() {
             numberOfLines={1}
             className="flex-1 pr-3 text-[10px] font-extrabold tracking-widest text-slate-500 dark:text-slate-400"
           >
-            TEENS ALOUD / YOUR FAITH JOURNEY
+            M633 DEVOTIONAL / YOUR FAITH JOURNEY
           </Text>
           <View className="shrink-0">
             <ThemeToggleButton />

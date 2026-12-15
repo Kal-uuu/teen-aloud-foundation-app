@@ -58,7 +58,7 @@ export function GradientAudioPlayer({
     player.setActiveForLockScreen(true, {
       title: item.title,
       artist: item.speaker,
-      albumTitle: 'Teens Aloud',
+      albumTitle: 'M633 Devotional',
     });
     player.play();
   };

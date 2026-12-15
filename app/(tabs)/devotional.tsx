@@ -70,7 +70,7 @@ export default function DevotionalScreen() {
 
   const handleShareVerse = async () => {
     await Share.share({
-      message: `${devotional.scripture_text} — ${devotional.scripture_reference}\n\nShared from Teens Aloud Quiet Time`,
+      message: `${devotional.scripture_text} — ${devotional.scripture_reference}\n\nShared from M633 Devotional`,
     });
   };
 
@@ -97,7 +97,7 @@ export default function DevotionalScreen() {
               numberOfLines={1}
               className="flex-1 pr-2 text-[10px] font-bold tracking-widest text-slate-400 dark:text-slate-400"
             >
-              TEENS ALOUD / QUIET TIME
+              M633 DEVOTIONAL
             </Text>
 
             <View className="flex-row items-center gap-1.5 shrink-0">

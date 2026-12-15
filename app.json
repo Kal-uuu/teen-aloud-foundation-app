@@ -51,8 +51,7 @@
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": true
         }
-      ],
-      "expo-video"
+      ]
     ],
     "experiments": {
       "typedRoutes": true
