@@ -21,6 +21,7 @@ import {
   TopicItem,
   fetchMediaBySection,
 } from '../../services/supabase';
+import { todayLocalIso } from '../../lib/dates';
 
 interface TopicCardMeta {
   id: string;
@@ -48,7 +49,7 @@ const DEFAULT_TOPIC_CARDS: TopicCardMeta[] = [
 ];
 
 export default function SermonsScreen() {
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = todayLocalIso();
 
   const [topics, setTopics] = useState<TopicItem[]>(FALLBACK_SERMON_TOPICS || []);
   const [sermons, setSermons] = useState<MediaItem[]>(FALLBACK_SERMONS || []);

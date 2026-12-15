@@ -1,8 +1,9 @@
 // components/AuthAccountModal.tsx
-import { LogOut, UserCheck, X } from 'lucide-react-native';
+import { LogOut, Trash2, UserCheck, X } from 'lucide-react-native';
 import { useState } from 'react';
 import {
     ActivityIndicator,
+    Alert,
     Modal,
     Text,
     TextInput,
@@ -18,7 +19,7 @@ interface Props {
 }
 
 export function AuthAccountModal({ visible, onClose }: Props) {
-  const { user, profile, signIn, signUp, signOut } = useAuth();
+  const { user, profile, signIn, signUp, signOut, deleteAccount } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -62,6 +63,29 @@ export function AuthAccountModal({ visible, onClose }: Props) {
     onClose();
   };
 
+  const runDeleteAccount = async () => {
+    setErrorMsg('');
+    setSubmitting(true);
+    const res = await deleteAccount();
+    setSubmitting(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || 'Could not delete your account.');
+      return;
+    }
+    onClose();
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete your account?',
+      'This permanently deletes your profile, streak and friend streaks. Notes saved on this phone stay on this phone. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete account', style: 'destructive', onPress: runDeleteAccount },
+      ]
+    );
+  };
+
   return (
     <Modal
       visible={visible}
@@ -99,9 +123,23 @@ export function AuthAccountModal({ visible, onClose }: Props) {
               >
                 <LogOut size={16} color="#EF8324" />
                 <Text className="text-xs font-extrabold text-[#EF8324]">
-                  {submitting ? 'Signing out...' : 'Sign Out'}
+                  {submitting ? 'Please wait...' : 'Sign Out'}
                 </Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleDeleteAccount}
+                disabled={submitting}
+                accessibilityRole="button"
+                className="mt-3 flex-row items-center justify-center gap-2 py-3 rounded-xl border border-rose-500/40"
+              >
+                <Trash2 size={16} color="#F43F5E" />
+                <Text className="text-xs font-extrabold text-rose-500">Delete Account</Text>
+              </TouchableOpacity>
+
+              {errorMsg ? (
+                <Text className="text-xs font-semibold text-rose-500 mt-2.5">{errorMsg}</Text>
+              ) : null}
             </View>
           ) : (
             <View className="mt-3">

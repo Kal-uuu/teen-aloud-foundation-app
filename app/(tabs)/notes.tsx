@@ -18,14 +18,19 @@ import {
   Flame,
   Check,
   Plus,
-  ChevronRight,
   X,
   CheckCircle2,
 } from 'lucide-react-native';
 import { useAuth } from '../../providers/AuthProvider';
 import { ThemeToggleButton } from '../../components/ThemeToggleButton';
 import { Tactile3DButton } from '../../components/Tactile3DButton';
-import { NoteSection, getTimelineNotes, TimelineNoteItem } from '../../db/notesDb';
+import {
+  NoteSection,
+  getNoteDatesInRange,
+  getTimelineNotes,
+  TimelineNoteItem,
+} from '../../db/notesDb';
+import { getWeekDates, parseLocalIsoDate, todayLocalIso } from '../../lib/dates';
 import {
   FriendStreakEntry,
   INITIAL_FRIEND_STREAKS,
@@ -33,20 +38,12 @@ import {
   addFriendStreakByUsername,
 } from '../../services/supabase';
 
-const STREAK_DAYS = [
-  { label: 'S', done: true },
-  { label: 'S', done: true },
-  { label: 'M', done: true },
-  { label: 'T', done: true },
-  { label: 'W', done: true },
-  { label: 'T', done: true },
-  { label: 'F', done: false },
-];
+const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 type FilterTab = 'all' | NoteSection;
 
 function formatGroupDate(isoDate: string) {
-  const d = new Date(isoDate + 'T12:00:00');
+  const d = parseLocalIsoDate(isoDate);
   if (isNaN(d.getTime())) return isoDate;
   return d.toLocaleDateString('en-US', {
     month: 'short',
@@ -60,7 +57,9 @@ export default function NotesScreen() {
   const isDark = colorScheme === 'dark';
   const db = useSQLiteContext();
   const { user, profile } = useAuth();
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = todayLocalIso();
+  const weekDates = React.useMemo(() => getWeekDates(todayIso), [todayIso]);
+  const [doneDates, setDoneDates] = useState<Set<string>>(new Set());
 
   const [friends, setFriends] = useState<FriendStreakEntry[]>(INITIAL_FRIEND_STREAKS);
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
@@ -74,15 +73,17 @@ export default function NotesScreen() {
   const [isAddingFriend, setIsAddingFriend] = useState(false);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    fetchFriendStreaks(user?.id ?? null).then((list) => {
-      if (active) setFriends(list);
-    });
-    return () => {
-      active = false;
-    };
-  }, [user?.id]);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      fetchFriendStreaks(user?.id ?? null).then((list) => {
+        if (active) setFriends(list);
+      });
+      return () => {
+        active = false;
+      };
+    }, [user?.id])
+  );
 
   useEffect(() => {
     return () => {
@@ -92,9 +93,21 @@ export default function NotesScreen() {
 
   const loadNotes = useCallback(async () => {
     const sectionArg = activeFilter === 'all' ? undefined : activeFilter;
-    const rows = await getTimelineNotes(db, sectionArg);
+    const [rows, dates] = await Promise.all([
+      getTimelineNotes(db, sectionArg),
+      getNoteDatesInRange(db, weekDates[0], weekDates[6]),
+    ]);
     setNotes(rows);
-  }, [db, activeFilter]);
+    setDoneDates(dates);
+  }, [db, activeFilter, weekDates]);
+
+  // A day counts as done if it has a devotional note on this device, or if
+  // it is the last quiet time recorded on the profile (synced from Supabase).
+  const streakDays = weekDates.map((iso) => ({
+    iso,
+    label: WEEKDAY_LETTERS[parseLocalIsoDate(iso).getDay()],
+    done: doneDates.has(iso) || profile.last_quiet_time_date === iso,
+  }));
 
   useFocusEffect(
     useCallback(() => {
@@ -245,8 +258,8 @@ export default function NotesScreen() {
 
             {/* 7 Checkmark Day Circles */}
             <View className="flex-row items-center justify-between mt-4">
-              {STREAK_DAYS.map((d, idx) => (
-                <View key={idx} className="flex-row items-center gap-1.5">
+              {streakDays.map((d) => (
+                <View key={d.iso} className="flex-row items-center gap-1.5">
                   <View
                     className={`w-6 h-6 rounded-full items-center justify-center ${
                       d.done
@@ -305,6 +318,18 @@ export default function NotesScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 10 }}
         >
+          {friends.length === 0 && (
+            <View className="w-[260px] rounded-2xl p-3.5 bg-white dark:bg-[#0B121F] border border-slate-200 dark:border-slate-800/90 border-b-4 border-b-slate-300 dark:border-b-black">
+              <Text className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                No friend streaks yet
+              </Text>
+              <Text className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                {user
+                  ? 'Add a friend by their @username to keep each other going.'
+                  : 'Sign in to start a streak with a friend.'}
+              </Text>
+            </View>
+          )}
           {friends.map((friend) => (
             <View
               key={friend.id}
@@ -382,6 +407,16 @@ export default function NotesScreen() {
 
         {/* CHRONOLOGICAL DATED NOTES TIMELINE */}
         <View className="mt-5 gap-5">
+          {groupedNotes.length === 0 && (
+            <View className="items-center py-8">
+              <Text className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                No notes yet
+              </Text>
+              <Text className="text-xs text-slate-500 dark:text-slate-400 mt-1 text-center">
+                Notes you save on a devotional, podcast or sermon will show up here.
+              </Text>
+            </View>
+          )}
           {groupedNotes.map(([dateStr, items]) => {
             const isToday = dateStr === todayIso;
             return (
@@ -427,16 +462,13 @@ export default function NotesScreen() {
                             {note.title}
                           </Text>
                           <Text
-                            numberOfLines={1}
+                            numberOfLines={3}
                             className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1"
                           >
                             {note.preview}
                           </Text>
                         </View>
 
-                        <View className="justify-center">
-                          <ChevronRight size={16} color="#475569" />
-                        </View>
                       </View>
                     );
                   })}
