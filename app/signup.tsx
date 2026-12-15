@@ -36,15 +36,26 @@ export default function FirstTimeSignUpScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [infoMsg, setInfoMsg] = useState('');
 
   const darkShadow = isDark ? DARK_UNDER_SHADOW : undefined;
 
   const handleSubmit = async () => {
+    if (submitting) return;
     setSubmitting(true);
+    setInfoMsg('');
     if (mode === 'signup') {
       const res = await signUp({ email, password, username, displayName });
       setSubmitting(false);
-      if (res.ok) router.replace('/(tabs)/devotional');
+      if (!res.ok) return;
+      if (res.needsEmailConfirm) {
+        // No session yet: they must confirm their email before signing in.
+        setMode('signin');
+        setPassword('');
+        setInfoMsg('Account created! Check your inbox to confirm your email, then sign in here.');
+        return;
+      }
+      router.replace('/(tabs)/devotional');
       return;
     }
 
@@ -98,6 +109,7 @@ export default function FirstTimeSignUpScreen() {
               <TouchableOpacity
                 onPress={() => {
                   clearAuthError();
+                  setInfoMsg('');
                   setMode('signup');
                 }}
                 className={`flex-1 py-2 rounded-xl items-center ${
@@ -118,6 +130,7 @@ export default function FirstTimeSignUpScreen() {
               <TouchableOpacity
                 onPress={() => {
                   clearAuthError();
+                  setInfoMsg('');
                   setMode('signin');
                 }}
                 className={`flex-1 py-2 rounded-xl items-center ${
@@ -200,6 +213,12 @@ export default function FirstTimeSignUpScreen() {
               </View>
             </View>
 
+            {infoMsg ? (
+              <Text className="text-xs font-semibold text-sky-600 dark:text-sky-400 mt-3">
+                {infoMsg}
+              </Text>
+            ) : null}
+
             {authError ? (
               <Text className="text-xs font-semibold text-rose-500 mt-3">
                 {authError}
@@ -245,7 +264,7 @@ export default function FirstTimeSignUpScreen() {
             className="mt-4 py-2 items-center"
           >
             <Text className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Skip for now (you can sign in anytime via @username)
+              Skip for now (you can sign in anytime from your @profile)
             </Text>
           </TouchableOpacity>
         </ScrollView>

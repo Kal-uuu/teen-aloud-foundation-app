@@ -22,6 +22,7 @@ import {
   TopicItem,
   fetchMediaBySection,
 } from '../../services/supabase';
+import { todayLocalIso } from '../../lib/dates';
 
 const DARK_UNDER_SHADOW = {
   shadowColor: '#000000',
@@ -35,7 +36,7 @@ const TOPIC_PILL_HEIGHT = 36;
 
 export default function PodcastScreen() {
   const isDark = useColorScheme() === 'dark';
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = todayLocalIso();
 
   const [topics, setTopics] = useState<TopicItem[]>(FALLBACK_PODCAST_TOPICS || []);
   const [episodes, setEpisodes] = useState<MediaItem[]>(FALLBACK_PODCASTS || []);
@@ -43,6 +44,8 @@ export default function PodcastScreen() {
   const [activeEpisode, setActiveEpisode] = useState<MediaItem | null>(
     FALLBACK_PODCASTS?.[0] ?? null
   );
+  const [playRequest, setPlayRequest] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -51,7 +54,10 @@ export default function PodcastScreen() {
       if (res.topics?.length) setTopics(res.topics);
       if (res.items?.length) {
         setEpisodes(res.items);
-        setActiveEpisode(res.items[0]);
+        // Keep the user's pick if they already chose an episode.
+        setActiveEpisode((prev) =>
+          prev && res.items.some((i) => i.id === prev.id) ? prev : res.items[0]
+        );
       }
     });
     return () => {
@@ -203,7 +209,12 @@ export default function PodcastScreen() {
                 <TouchableOpacity
                   key={ep.id}
                   activeOpacity={0.88}
-                  onPress={() => setActiveEpisode(ep)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Play ${ep.title}`}
+                  onPress={() => {
+                    setActiveEpisode(ep);
+                    setPlayRequest((n) => n + 1);
+                  }}
                 >
                   <View
                     style={darkShadow}
@@ -257,7 +268,7 @@ export default function PodcastScreen() {
                             : 'bg-slate-50 dark:bg-[#0B1626] border-slate-200 dark:border-sky-900/70'
                         }`}
                       >
-                        {isCurrent ? (
+                        {isCurrent && isPlaying ? (
                           <Pause size={15} color="#0C85C7" fill="#0C85C7" />
                         ) : (
                           <Play size={15} color="#0C85C7" fill="#0C85C7" />
@@ -272,7 +283,12 @@ export default function PodcastScreen() {
 
           {activeEpisode && (
             <>
-              <GradientAudioPlayer item={activeEpisode} variant="gradient" />
+              <GradientAudioPlayer
+                item={activeEpisode}
+                variant="gradient"
+                playRequest={playRequest}
+                onPlayingChange={setIsPlaying}
+              />
               <DatedNotePad
                 sectionType="podcast"
                 itemId={activeEpisode.id}

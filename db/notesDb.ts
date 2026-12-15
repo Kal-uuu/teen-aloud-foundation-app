@@ -14,6 +14,7 @@ export interface DatedNote {
   updated_at: string;
 }
 
+/** Creates the notes table. Used as SQLiteProvider's onInit. */
 export async function initNotesDb(db: SQLite.SQLiteDatabase) {
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
@@ -21,12 +22,14 @@ export async function initNotesDb(db: SQLite.SQLiteDatabase) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       section_type TEXT NOT NULL,
       item_id TEXT NOT NULL,
-      item_title TEXT NOT NULL,
+      item_title TEXT,
       topic_or_ref TEXT,
       entry_date TEXT NOT NULL,
-      note_body TEXT NOT NULL,
+      note_body TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL
     );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_quiet_time_notes_unique
+      ON quiet_time_notes(section_type, item_id, entry_date);
     CREATE INDEX IF NOT EXISTS idx_entry_date ON quiet_time_notes(entry_date DESC);
   `);
 }
@@ -72,8 +75,6 @@ export async function getNotesByFilter(
   );
 }
 
-// Append to db/notesDb.ts
-
 export interface TimelineNoteItem {
   id: string;
   section_type: NoteSection;
@@ -84,35 +85,6 @@ export interface TimelineNoteItem {
   time_label: string; // '7:12 AM'
 }
 
-export const FALLBACK_TIMELINE_NOTES: TimelineNoteItem[] = [
-  {
-    id: 'sample-1',
-    section_type: 'devotional',
-    badge_label: 'DEVOTIONAL',
-    title: 'Rooted in His purpose',
-    preview: "Today, I'm trusting God with my next step...",
-    entry_date: '2026-11-27',
-    time_label: '7:12 AM',
-  },
-  {
-    id: 'sample-2',
-    section_type: 'podcast',
-    badge_label: 'PODCAST',
-    title: 'Faith in the in-between',
-    preview: 'Waiting is not wasted. Keep showing up.',
-    entry_date: '2026-11-27',
-    time_label: '8:35 AM',
-  },
-  {
-    id: 'sample-3',
-    section_type: 'sermon',
-    badge_label: 'SERMON',
-    title: 'Made for more',
-    preview: 'My gifts are meant to serve, not impress.',
-    entry_date: '2026-11-26',
-    time_label: '6:40 PM',
-  },
-];
 
 export async function getTimelineNotes(
   db: SQLite.SQLiteDatabase,
@@ -128,9 +100,7 @@ export async function getTimelineNotes(
       );
 
   if (!rows || rows.length === 0) {
-    return section
-      ? FALLBACK_TIMELINE_NOTES.filter((n) => n.section_type === section)
-      : FALLBACK_TIMELINE_NOTES;
+    return [];
   }
 
   return rows.map((r) => {
@@ -149,4 +119,18 @@ export async function getTimelineNotes(
       time_label: timeLabel,
     };
   });
+}
+/** Distinct dates (inclusive range) that have a note in the given section. */
+export async function getNoteDatesInRange(
+  db: SQLite.SQLiteDatabase,
+  fromIso: string,
+  toIso: string,
+  section: NoteSection = 'devotional'
+): Promise<Set<string>> {
+  const rows = await db.getAllAsync<{ entry_date: string }>(
+    `SELECT DISTINCT entry_date FROM quiet_time_notes
+     WHERE section_type = ? AND entry_date >= ? AND entry_date <= ? AND note_body != ''`,
+    [section, fromIso, toIso]
+  );
+  return new Set(rows.map((r) => r.entry_date));
 }

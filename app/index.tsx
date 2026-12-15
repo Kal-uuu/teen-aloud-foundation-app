@@ -1,5 +1,5 @@
 // app/index.tsx
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -25,9 +25,9 @@ export default function SplashGateScreen() {
 
   const [step, setStep] = useState<'intro' | 'video' | 'done'>('intro');
 
-  const scaleAnim = useRef(new Animated.Value(0.78)).current;
-  const opacityAnim = useRef(new Animated.Value(0)).current;
-  const subtitleY = useRef(new Animated.Value(12)).current;
+  const [scaleAnim] = useState(() => new Animated.Value(0.78));
+  const [opacityAnim] = useState(() => new Animated.Value(0));
+  const [subtitleY] = useState(() => new Animated.Value(12));
 
   const videoPlayer = useVideoPlayer(SECOND_SPLASH_VIDEO, (player) => {
     player.loop = false;

@@ -1,6 +1,8 @@
 // services/supabase.ts
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, Session, User } from '@supabase/supabase-js';
+import { AppState, Platform } from 'react-native';
+import { todayLocalIso } from '../lib/dates';
 
 const SUPABASE_URL =
   process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://your-project.supabase.co';
@@ -24,6 +26,18 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   },
 });
 
+// Supabase recommends refreshing tokens only while the app is in the
+// foreground on React Native; otherwise sessions can silently expire.
+if (Platform.OS !== 'web' && isSupabaseConfigured) {
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') {
+      supabase.auth.startAutoRefresh();
+    } else {
+      supabase.auth.stopAutoRefresh();
+    }
+  });
+}
+
 // ==========================================
 // 0. AUTH & USER PROFILE SYNC
 // ==========================================
@@ -34,18 +48,21 @@ export interface UserProfile {
   avatar_url?: string;
   current_streak: number;
   longest_streak?: number;
-  last_quiet_time_date?: string; // 'YYYY-MM-DD'
+  last_quiet_time_date?: string | null; // local 'YYYY-MM-DD'
 }
 
+/** Profile used while nobody is signed in. Streak is stored on-device. */
 export const FALLBACK_PROFILE: UserProfile = {
-  id: 'local-kwame',
-  username: 'kwame_taf',
-  display_name: 'Kwame',
-  avatar_url: 'https://api.dicebear.com/9.x/avataaars/png?seed=KwameTAF',
-  current_streak: 7,
-  longest_streak: 7,
-  last_quiet_time_date: new Date().toISOString().split('T')[0],
+  id: 'local-guest',
+  username: 'guest',
+  display_name: 'friend',
+  avatar_url: 'https://api.dicebear.com/9.x/avataaars/png?seed=TeensAloudGuest',
+  current_streak: 0,
+  longest_streak: 0,
+  last_quiet_time_date: null,
 };
+
+export const GUEST_STREAK_STORAGE_KEY = 'teens_aloud_guest_streak_v1';
 
 export function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase().replace(/^@+/, '');
@@ -103,9 +120,9 @@ export async function fetchMyProfile(user: User | null): Promise<UserProfile> {
       avatar_url: `https://api.dicebear.com/9.x/avataaars/png?seed=${encodeURIComponent(
         fallbackHandle
       )}`,
-      current_streak: 1,
-      longest_streak: 1,
-      last_quiet_time_date: new Date().toISOString().split('T')[0],
+      current_streak: 0,
+      longest_streak: 0,
+      last_quiet_time_date: null,
     };
   }
 
@@ -171,9 +188,9 @@ export async function signUpWithProfile(params: {
         avatar_url: `https://api.dicebear.com/9.x/avataaars/png?seed=${encodeURIComponent(
           cleanHandle
         )}`,
-        current_streak: 1,
-        longest_streak: 1,
-        last_quiet_time_date: new Date().toISOString().split('T')[0],
+        current_streak: 0,
+        longest_streak: 0,
+        last_quiet_time_date: null,
       },
       { onConflict: 'id' }
     );
@@ -209,13 +226,36 @@ export async function signOutUser(): Promise<void> {
   await supabase.auth.signOut();
 }
 
+/**
+ * Permanently deletes the signed-in user's account via the
+ * `delete-account` Edge Function, then clears the local session.
+ */
+export async function deleteMyAccount(): Promise<{ error?: string }> {
+  if (!isSupabaseConfigured) {
+    return { error: 'Account services are not configured.' };
+  }
+  const { data, error } = await supabase.functions.invoke('delete-account', {
+    method: 'POST',
+  });
+  if (error || (data && (data as { error?: string }).error)) {
+    return {
+      error:
+        (data as { error?: string } | null)?.error ||
+        'Could not delete your account. Please try again.',
+    };
+  }
+  // The user no longer exists server-side; drop the local session only.
+  await supabase.auth.signOut({ scope: 'local' });
+  return {};
+}
+
 export async function syncUserStreak(
   userId: string | null,
-  currentStreak: number
+  currentStreak: number,
+  todayIso: string = todayLocalIso()
 ): Promise<void> {
   if (!userId || !isSupabaseConfigured || userId.startsWith('local-')) return;
 
-  const todayIso = new Date().toISOString().split('T')[0];
   const { data: existing } = await supabase
     .from('profiles')
     .select('longest_streak')
@@ -453,32 +493,7 @@ export interface FriendStreakEntry {
   status: 'accepted' | 'pending';
 }
 
-export const INITIAL_FRIEND_STREAKS: FriendStreakEntry[] = [
-  {
-    id: 'fr-1',
-    username: '@susan_adu',
-    display_name: 'Susan Adu',
-    avatar_url: 'https://api.dicebear.com/9.x/avataaars/png?seed=SusanAdu',
-    shared_streak: 12,
-    status: 'accepted',
-  },
-  {
-    id: 'fr-2',
-    username: '@isaac_m',
-    display_name: 'Isaac Mensah',
-    avatar_url: 'https://api.dicebear.com/9.x/avataaars/png?seed=IsaacMensah',
-    shared_streak: 12,
-    status: 'accepted',
-  },
-  {
-    id: 'fr-3',
-    username: '@naa_lami',
-    display_name: 'Naa Lami',
-    avatar_url: 'https://api.dicebear.com/9.x/avataaars/png?seed=NaaLami',
-    shared_streak: 12,
-    status: 'accepted',
-  },
-];
+export const INITIAL_FRIEND_STREAKS: FriendStreakEntry[] = [];
 
 export async function fetchFriendStreaks(
   userId: string | null
@@ -512,7 +527,7 @@ export async function fetchFriendStreaks(
     )
     .or(`user_a.eq.${userId},user_b.eq.${userId}`);
 
-  if (error || !data || data.length === 0) {
+  if (error || !data) {
     return INITIAL_FRIEND_STREAKS;
   }
 
@@ -553,7 +568,7 @@ export async function addFriendStreakByUsername(
   const { data: targetProfile, error: profileErr } = await supabase
     .from('profiles')
     .select('id, username, display_name, avatar_url, current_streak')
-    .ilike('username', cleaned)
+    .eq('username', cleaned)
     .maybeSingle();
 
   if (profileErr) {

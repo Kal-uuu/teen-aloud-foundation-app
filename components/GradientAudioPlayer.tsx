@@ -1,7 +1,7 @@
 // components/GradientAudioPlayer.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, Pressable } from 'react-native';
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus, type AudioPlayer } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { Play, Pause, SkipBack, SkipForward, Headphones } from 'lucide-react-native';
@@ -10,6 +10,25 @@ import { MediaItem } from '../services/supabase';
 interface Props {
   item: MediaItem;
   variant?: 'gradient' | 'card';
+  /** Increment to start playing the current item (e.g. when a list row is tapped). */
+  playRequest?: number;
+  onPlayingChange?: (playing: boolean) => void;
+}
+
+// The Podcast and Sermons tabs each own a player and both stay mounted.
+// Only one may play at a time: starting one pauses the other.
+let activePlayer: AudioPlayer | null = null;
+
+function claimPlayback(player: AudioPlayer) {
+  if (activePlayer && activePlayer !== player) {
+    try {
+      activePlayer.pause();
+      activePlayer.clearLockScreenControls();
+    } catch {
+      // The other player may already be released.
+    }
+  }
+  activePlayer = player;
 }
 
 function formatTime(seconds: number) {
@@ -19,14 +38,54 @@ function formatTime(seconds: number) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function GradientAudioPlayer({ item, variant = 'gradient' }: Props) {
+export function GradientAudioPlayer({
+  item,
+  variant = 'gradient',
+  playRequest = 0,
+  onPlayingChange,
+}: Props) {
   const player = useAudioPlayer({ uri: item.audio_url });
   const status = useAudioPlayerStatus(player);
   const [speed, setSpeed] = useState<1 | 1.25 | 1.5>(1);
+  const loadedUrlRef = useRef(item.audio_url);
+  const speedRef = useRef(speed);
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
+
+  const startPlayback = () => {
+    claimPlayback(player);
+    player.setActiveForLockScreen(true, {
+      title: item.title,
+      artist: item.speaker,
+      albumTitle: 'Teens Aloud',
+    });
+    player.play();
+  };
+
+  // Swap the source only when the episode actually changes.
+  useEffect(() => {
+    if (loadedUrlRef.current === item.audio_url) return;
+    loadedUrlRef.current = item.audio_url;
+    player.replace({ uri: item.audio_url });
+    player.setPlaybackRate(speedRef.current);
+  }, [item.audio_url, player]);
+
+  // A tap on an episode row asks the player to start.
+  useEffect(() => {
+    if (playRequest > 0) startPlayback();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playRequest]);
 
   useEffect(() => {
-    player.replace({ uri: item.audio_url });
-  }, [item.audio_url, player]);
+    onPlayingChange?.(status.playing);
+  }, [status.playing, onPlayingChange]);
+
+  useEffect(() => {
+    return () => {
+      if (activePlayer === player) activePlayer = null;
+    };
+  }, [player]);
 
   const currentSec = status.currentTime || 0;
   const totalSec = status.duration || item.duration_seconds || 1;
@@ -37,7 +96,7 @@ export function GradientAudioPlayer({ item, variant = 'gradient' }: Props) {
     if (status.playing) {
       player.pause();
     } else {
-      player.play();
+      startPlayback();
     }
   };
 

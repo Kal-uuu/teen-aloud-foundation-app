@@ -1,9 +1,8 @@
 // app/(tabs)/_layout.tsx
 import React from 'react';
 import { View, Text, TouchableOpacity, useColorScheme } from 'react-native';
-import { Tabs, useRouter } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { BookOpen, Headphones, Mic2, NotebookPen } from 'lucide-react-native';
 
 const TAB_META: Record<
@@ -23,15 +22,21 @@ const TAB_META: Record<
   notes: { label: 'Notes', Icon: NotebookPen },
 };
 
+// Props the Tabs navigator passes to a custom tabBar (expo-router ships its
+// own fork of react-navigation, so the type is derived rather than imported).
+type BottomTabBarProps = Parameters<
+  NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>
+>[0];
+
+// Max width per tab; tabs shrink evenly on narrow phones (e.g. 360dp Android).
 const TAB_BOX_WIDTH = 92;
 const TAB_BOX_HEIGHT = 62;
 const TAB_RADIUS = 22;
 
-function CustomPillTabBar({ state, navigation }: BottomTabBarProps) {
+function CustomPillTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const insets = useSafeAreaInsets();
-  const router = useRouter();
 
   const barBg = isDark ? '#05080F' : '#FFFFFF';
   const borderTop = isDark ? '#111827' : '#E2E8F0';
@@ -66,22 +71,13 @@ function CustomPillTabBar({ state, navigation }: BottomTabBarProps) {
         const tint = focused ? activeTint : inactiveTint;
 
         const onPress = () => {
-          let defaultPrevented = false;
-          if (navigation && typeof navigation.emit === 'function') {
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
-            defaultPrevented = Boolean(event?.defaultPrevented);
-          }
-
-          if (!focused && !defaultPrevented) {
-            if (navigation && typeof navigation.navigate === 'function') {
-              navigation.navigate(route.name as never);
-            } else {
-              router.navigate(`/(tabs)/${route.name}` as never);
-            }
+          const event = emitter.emit({
+            type: 'tabPress',
+            target: route.key,
+            canPreventDefault: true,
+          });
+          if (!focused && !event.defaultPrevented) {
+            navigateToTab(route.key);
           }
         };
 
@@ -90,8 +86,12 @@ function CustomPillTabBar({ state, navigation }: BottomTabBarProps) {
             key={route.key}
             onPress={onPress}
             activeOpacity={0.88}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: focused }}
+            accessibilityLabel={meta.label}
             style={{
-              width: TAB_BOX_WIDTH,
+              flex: 1,
+              maxWidth: TAB_BOX_WIDTH,
               height: TAB_BOX_HEIGHT,
               alignItems: 'center',
               justifyContent: 'center',
@@ -116,7 +116,7 @@ function CustomPillTabBar({ state, navigation }: BottomTabBarProps) {
             {/* Fixed-size pill/slot container */}
             <View
               style={{
-                width: TAB_BOX_WIDTH,
+                width: '100%',
                 height: TAB_BOX_HEIGHT,
                 alignItems: 'center',
                 justifyContent: 'center',

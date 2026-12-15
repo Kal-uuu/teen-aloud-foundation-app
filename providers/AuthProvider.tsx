@@ -5,6 +5,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -12,7 +13,9 @@ import type { Session, User } from '@supabase/supabase-js';
 import {
   UserProfile,
   FALLBACK_PROFILE,
+  GUEST_STREAK_STORAGE_KEY,
   ONBOARDED_STORAGE_KEY,
+  deleteMyAccount,
   fetchMyProfile,
   signInWithEmail,
   signOutUser,
@@ -20,6 +23,28 @@ import {
   supabase,
   syncUserStreak,
 } from '../services/supabase';
+import { displayedStreak, nextStreakValue, todayLocalIso } from '../lib/dates';
+
+/** Applies the "missed a day resets to 0" rule for display. */
+function withDisplayedStreak(p: UserProfile): UserProfile {
+  return { ...p, current_streak: displayedStreak(p.current_streak, p.last_quiet_time_date) };
+}
+
+async function loadGuestProfile(): Promise<UserProfile> {
+  try {
+    const raw = await AsyncStorage.getItem(GUEST_STREAK_STORAGE_KEY);
+    if (!raw) return FALLBACK_PROFILE;
+    const saved = JSON.parse(raw) as Partial<UserProfile>;
+    return withDisplayedStreak({
+      ...FALLBACK_PROFILE,
+      current_streak: Number(saved.current_streak) || 0,
+      longest_streak: Number(saved.longest_streak) || 0,
+      last_quiet_time_date: saved.last_quiet_time_date ?? null,
+    });
+  } catch {
+    return FALLBACK_PROFILE;
+  }
+}
 
 interface AuthContextValue {
   session: Session | null;
@@ -38,7 +63,9 @@ interface AuthContextValue {
     displayName: string;
   }) => Promise<{ ok: boolean; error?: string; needsEmailConfirm?: boolean }>;
   signOut: () => Promise<void>;
-  updateStreak: (nextStreak: number) => Promise<void>;
+  deleteAccount: () => Promise<{ ok: boolean; error?: string }>;
+  /** Call when a quiet time is completed today. Safe to call many times a day. */
+  completeQuietTime: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
 
@@ -51,6 +78,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isFirstTimeUser, setIsFirstTimeUser] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const profileRef = useRef<UserProfile>(FALLBACK_PROFILE);
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
@@ -60,7 +91,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const hydrateProfile = useCallback(async (activeUser: User | null) => {
-    const resolved = await fetchMyProfile(activeUser);
+    const resolved = activeUser
+      ? withDisplayedStreak(await fetchMyProfile(activeUser))
+      : await loadGuestProfile();
     setProfile(resolved);
   }, []);
 
@@ -82,23 +115,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await hydrateProfile(currentSession.user);
       } else {
         setIsFirstTimeUser(onboardedFlag !== 'true');
-        setProfile(FALLBACK_PROFILE);
+        await hydrateProfile(null);
       }
 
       if (mounted) setLoading(false);
     });
 
+    // Supabase warns against awaiting other supabase calls inside this
+    // callback (it can deadlock), so profile loading is deferred.
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (_event, nextSession) => {
+      (_event, nextSession) => {
         if (!mounted) return;
         setSession(nextSession);
         setUser(nextSession?.user ?? null);
-        if (nextSession?.user) {
-          await AsyncStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
-          setIsFirstTimeUser(false);
-        }
-        await hydrateProfile(nextSession?.user ?? null);
-        if (mounted) setLoading(false);
+        setTimeout(async () => {
+          if (!mounted) return;
+          if (nextSession?.user) {
+            await AsyncStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+            setIsFirstTimeUser(false);
+          }
+          await hydrateProfile(nextSession?.user ?? null);
+          if (mounted) setLoading(false);
+        }, 0);
       }
     );
 
@@ -159,22 +197,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signOutUser();
     setSession(null);
     setUser(null);
-    setProfile(FALLBACK_PROFILE);
+    setProfile(await loadGuestProfile());
   }, []);
 
-  const updateStreak = useCallback(
-    async (nextStreak: number) => {
-      const safeStreak = Math.max(0, nextStreak);
-      setProfile((prev) => ({
-        ...prev,
-        current_streak: safeStreak,
-        longest_streak: Math.max(prev.longest_streak ?? 0, safeStreak),
-      }));
+  const deleteAccount = useCallback(async () => {
+    setAuthError(null);
+    const { error } = await deleteMyAccount();
+    if (error) return { ok: false, error };
+    setSession(null);
+    setUser(null);
+    setProfile(await loadGuestProfile());
+    return { ok: true };
+  }, []);
 
-      await syncUserStreak(user?.id ?? null, safeStreak);
-    },
-    [user?.id]
-  );
+  const completeQuietTime = useCallback(async () => {
+    const today = todayLocalIso();
+    const prev = profileRef.current;
+    if (prev.last_quiet_time_date === today) return;
+
+    const nextStreak = nextStreakValue(prev.current_streak, prev.last_quiet_time_date, today);
+    const nextProfile: UserProfile = {
+      ...prev,
+      current_streak: nextStreak,
+      longest_streak: Math.max(prev.longest_streak ?? 0, nextStreak),
+      last_quiet_time_date: today,
+    };
+    profileRef.current = nextProfile;
+    setProfile(nextProfile);
+
+    if (user?.id) {
+      await syncUserStreak(user.id, nextStreak, today);
+    } else {
+      await AsyncStorage.setItem(
+        GUEST_STREAK_STORAGE_KEY,
+        JSON.stringify({
+          current_streak: nextProfile.current_streak,
+          longest_streak: nextProfile.longest_streak,
+          last_quiet_time_date: nextProfile.last_quiet_time_date,
+        })
+      );
+    }
+  }, [user?.id]);
 
   const refreshProfile = useCallback(async () => {
     await hydrateProfile(user);
@@ -193,7 +256,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signOut,
-      updateStreak,
+      deleteAccount,
+      completeQuietTime,
       refreshProfile,
     }),
     [
@@ -208,7 +272,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signOut,
-      updateStreak,
+      deleteAccount,
+      completeQuietTime,
       refreshProfile,
     ]
   );

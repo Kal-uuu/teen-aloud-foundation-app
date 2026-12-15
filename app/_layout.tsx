@@ -1,30 +1,24 @@
 // app/_layout.tsx
 import '../global.css';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
+import { SQLiteProvider } from 'expo-sqlite';
+import { setAudioModeAsync } from 'expo-audio';
 import { AuthProvider } from '../providers/AuthProvider';
-
-async function initNotesDb(db: SQLiteDatabase) {
-  await db.execAsync(`
-    PRAGMA journal_mode = WAL;
-    CREATE TABLE IF NOT EXISTS quiet_time_notes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      section_type TEXT NOT NULL,
-      item_id TEXT NOT NULL,
-      item_title TEXT,
-      topic_or_ref TEXT,
-      entry_date TEXT NOT NULL,
-      note_body TEXT NOT NULL DEFAULT '',
-      updated_at TEXT NOT NULL
-    );
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_quiet_time_notes_unique
-      ON quiet_time_notes(section_type, item_id, entry_date);
-  `);
-}
+import { initNotesDb } from '../db/notesDb';
 
 export default function RootLayout() {
+  useEffect(() => {
+    // Podcasts and sermons should keep playing with the silent switch on and
+    // when the screen locks; other apps' audio pauses while ours plays.
+    setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: true,
+      interruptionMode: 'doNotMix',
+    }).catch(() => {});
+  }, []);
+
   return (
     <SafeAreaProvider>
       <SQLiteProvider databaseName="teens_aloud.db" onInit={initNotesDb}>

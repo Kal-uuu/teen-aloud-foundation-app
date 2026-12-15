@@ -22,39 +22,35 @@ import {
   FALLBACK_DEVOTIONAL,
   fetchDevotionalByDate,
 } from '../../services/supabase';
+import {
+  getWeekDates,
+  parseLocalIsoDate,
+  timeOfDayGreeting,
+  todayLocalIso,
+} from '../../lib/dates';
 
 function getWeekStrip(baseDateStr: string) {
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const base = new Date(baseDateStr + 'T12:00:00');
-  const dayOfWeek = base.getDay();
-  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-
-  return Array.from({ length: 7 }).map((_, idx) => {
-    const d = new Date(base);
-    d.setDate(base.getDate() + mondayOffset + idx);
-    return {
-      iso: d.toISOString().split('T')[0],
-      dayName: days[d.getDay()],
-      dayNum: d.getDate(),
-    };
+  return getWeekDates(baseDateStr).map((iso) => {
+    const d = parseLocalIsoDate(iso);
+    return { iso, dayName: days[d.getDay()], dayNum: d.getDate() };
   });
 }
 
 function formatHeroDate(isoDate: string) {
-  return new Date(isoDate + 'T12:00:00')
+  return parseLocalIsoDate(isoDate)
     .toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
     .toUpperCase();
 }
 
 export default function DevotionalScreen() {
-  const { profile, updateStreak } = useAuth();
+  const { user, profile, completeQuietTime } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
 
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = todayLocalIso();
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [devotional, setDevotional] = useState<DevotionalEntry>(FALLBACK_DEVOTIONAL);
   const [insightFontSize, setInsightFontSize] = useState(15);
-  const [streakAdvancedToday, setStreakAdvancedToday] = useState(false);
 
   const weekDays = getWeekStrip(todayIso);
 
@@ -70,7 +66,6 @@ export default function DevotionalScreen() {
 
   const handleSelectDate = (date: string) => {
     setSelectedDate(date);
-    setStreakAdvancedToday(false);
   };
 
   const handleShareVerse = async () => {
@@ -80,9 +75,9 @@ export default function DevotionalScreen() {
   };
 
   const handleNoteSaved = async () => {
-    if (selectedDate === todayIso && !streakAdvancedToday) {
-      setStreakAdvancedToday(true);
-      await updateStreak((profile.current_streak || 0) + 1);
+    // completeQuietTime is a no-op if today's quiet time is already counted.
+    if (selectedDate === todayIso) {
+      await completeQuietTime();
     }
   };
 
@@ -112,7 +107,7 @@ export default function DevotionalScreen() {
                 className="px-2.5 py-1 rounded-full bg-white dark:bg-[#0D1624] border border-slate-200/90 dark:border-sky-900/70 border-b-2"
               >
                 <Text className="text-[11px] font-bold text-[#0C85C7]">
-                  @{profile.username}
+                  {user ? `@${profile.username}` : 'Sign in'}
                 </Text>
               </TouchableOpacity>
 
@@ -145,7 +140,7 @@ export default function DevotionalScreen() {
 
           {/* GREETING */}
           <Text className="text-[28px] font-extrabold text-slate-900 dark:text-white mt-1.5 tracking-tight">
-            Good morning, {profile.display_name}
+            {timeOfDayGreeting()}, {profile.display_name}
           </Text>
 
           {/* 7-DAY DATE STRIP */}
@@ -179,11 +174,14 @@ export default function DevotionalScreen() {
                 );
               }
 
+              // Devotionals for future days aren't open yet.
+              const isFuture = item.iso > todayIso;
               return (
                 <TouchableOpacity
                   key={item.iso}
+                  disabled={isFuture}
                   onPress={() => handleSelectDate(item.iso)}
-                  className="items-center py-2 px-1.5"
+                  className={`items-center py-2 px-1.5 ${isFuture ? 'opacity-40' : ''}`}
                 >
                   <Text className="text-[11px] font-semibold text-slate-400 mb-1">
                     {item.dayName}
