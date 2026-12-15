@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { toLocalIsoDate } from '../../utils/localDate';
 import { Search, ArrowRight, Lock } from 'lucide-react-native';
 import { ThemeToggleButton } from '../../components/ThemeToggleButton';
 import { GradientAudioPlayer } from '../../components/GradientAudioPlayer';
@@ -48,7 +49,7 @@ const DEFAULT_TOPIC_CARDS: TopicCardMeta[] = [
 ];
 
 export default function SermonsScreen() {
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = toLocalIsoDate();
 
   const [topics, setTopics] = useState<TopicItem[]>(FALLBACK_SERMON_TOPICS || []);
   const [sermons, setSermons] = useState<MediaItem[]>(FALLBACK_SERMONS || []);

@@ -10,6 +10,7 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { toLocalIsoDate } from '../../utils/localDate';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Play, Pause } from 'lucide-react-native';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
@@ -35,7 +36,7 @@ const TOPIC_PILL_HEIGHT = 36;
 
 export default function PodcastScreen() {
   const isDark = useColorScheme() === 'dark';
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = toLocalIsoDate();
 
   const [topics, setTopics] = useState<TopicItem[]>(FALLBACK_PODCAST_TOPICS || []);
   const [episodes, setEpisodes] = useState<MediaItem[]>(FALLBACK_PODCASTS || []);

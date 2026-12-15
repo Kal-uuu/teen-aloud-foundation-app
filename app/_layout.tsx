@@ -4,7 +4,18 @@ import React from 'react';
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
+import { setAudioModeAsync } from 'expo-audio';
 import { AuthProvider } from '../providers/AuthProvider';
+
+// Podcasts/sermons are long-form audio: keep playing with the silent switch on
+// (iOS), when the screen locks or the app is backgrounded. 'doNotMix' is
+// required for lock screen controls. Background mode itself comes from the
+// expo-audio config plugin (enableBackgroundPlayback) in app.json.
+setAudioModeAsync({
+  playsInSilentMode: true,
+  shouldPlayInBackground: true,
+  interruptionMode: 'doNotMix',
+}).catch(() => {});
 
 async function initNotesDb(db: SQLiteDatabase) {
   await db.execAsync(`

@@ -11,6 +11,7 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { toLocalIsoDate } from '../../utils/localDate';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -28,20 +29,27 @@ import { Tactile3DButton } from '../../components/Tactile3DButton';
 import { NoteSection, getTimelineNotes, TimelineNoteItem } from '../../db/notesDb';
 import {
   FriendStreakEntry,
-  INITIAL_FRIEND_STREAKS,
   fetchFriendStreaks,
   addFriendStreakByUsername,
 } from '../../services/supabase';
 
-const STREAK_DAYS = [
-  { label: 'S', done: true },
-  { label: 'S', done: true },
-  { label: 'M', done: true },
-  { label: 'T', done: true },
-  { label: 'W', done: true },
-  { label: 'T', done: true },
-  { label: 'F', done: false },
-];
+// The last 7 days ending today, ticked when they fall inside the current
+// streak (which ends on last_quiet_time_date).
+function getStreakDays(currentStreak: number, lastQuietTimeDate?: string) {
+  const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const streakEnd = lastQuietTimeDate ? new Date(lastQuietTimeDate + 'T12:00:00') : null;
+  const streakStart = streakEnd ? new Date(streakEnd) : null;
+  if (streakStart) streakStart.setDate(streakStart.getDate() - (currentStreak - 1));
+
+  return Array.from({ length: 7 }).map((_, idx) => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - (6 - idx));
+    const done =
+      currentStreak > 0 && !!streakStart && !!streakEnd && d >= streakStart && d <= streakEnd;
+    return { key: toLocalIsoDate(d), label: labels[d.getDay()], done };
+  });
+}
 
 type FilterTab = 'all' | NoteSection;
 
@@ -60,9 +68,10 @@ export default function NotesScreen() {
   const isDark = colorScheme === 'dark';
   const db = useSQLiteContext();
   const { user, profile } = useAuth();
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = toLocalIsoDate();
 
-  const [friends, setFriends] = useState<FriendStreakEntry[]>(INITIAL_FRIEND_STREAKS);
+  const [friends, setFriends] = useState<FriendStreakEntry[]>([]);
+  const streakDays = getStreakDays(profile.current_streak, profile.last_quiet_time_date);
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
   const [notes, setNotes] = useState<TimelineNoteItem[]>([]);
 
@@ -245,8 +254,8 @@ export default function NotesScreen() {
 
             {/* 7 Checkmark Day Circles */}
             <View className="flex-row items-center justify-between mt-4">
-              {STREAK_DAYS.map((d, idx) => (
-                <View key={idx} className="flex-row items-center gap-1.5">
+              {streakDays.map((d) => (
+                <View key={d.key} className="flex-row items-center gap-1.5">
                   <View
                     className={`w-6 h-6 rounded-full items-center justify-center ${
                       d.done
@@ -305,6 +314,15 @@ export default function NotesScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 10 }}
         >
+          {friends.length === 0 && (
+            <View className="rounded-2xl px-4 py-3.5 bg-white dark:bg-[#0B121F] border border-dashed border-slate-300 dark:border-slate-700">
+              <Text className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {user
+                  ? 'No friend streaks yet. Tap “Add Friend” to start one.'
+                  : 'Sign in to start friend streaks.'}
+              </Text>
+            </View>
+          )}
           {friends.map((friend) => (
             <View
               key={friend.id}
@@ -382,6 +400,11 @@ export default function NotesScreen() {
 
         {/* CHRONOLOGICAL DATED NOTES TIMELINE */}
         <View className="mt-5 gap-5">
+          {groupedNotes.length === 0 && (
+            <Text className="text-xs font-medium text-center text-slate-500 dark:text-slate-400 py-6">
+              No notes yet. Notes you write during your quiet time will show up here.
+            </Text>
+          )}
           {groupedNotes.map(([dateStr, items]) => {
             const isToday = dateStr === todayIso;
             return (

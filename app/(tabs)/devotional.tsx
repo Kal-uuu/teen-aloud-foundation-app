@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { toLocalIsoDate } from '../../utils/localDate';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Flame, Calendar, ArrowRight, Share2 } from 'lucide-react-native';
 import { useAuth } from '../../providers/AuthProvider';
@@ -33,7 +34,7 @@ function getWeekStrip(baseDateStr: string) {
     const d = new Date(base);
     d.setDate(base.getDate() + mondayOffset + idx);
     return {
-      iso: d.toISOString().split('T')[0],
+      iso: toLocalIsoDate(d),
       dayName: days[d.getDay()],
       dayNum: d.getDate(),
     };
@@ -47,10 +48,10 @@ function formatHeroDate(isoDate: string) {
 }
 
 export default function DevotionalScreen() {
-  const { profile, updateStreak } = useAuth();
+  const { user, profile, updateStreak } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
 
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = toLocalIsoDate();
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [devotional, setDevotional] = useState<DevotionalEntry>(FALLBACK_DEVOTIONAL);
   const [insightFontSize, setInsightFontSize] = useState(15);
@@ -112,7 +113,7 @@ export default function DevotionalScreen() {
                 className="px-2.5 py-1 rounded-full bg-white dark:bg-[#0D1624] border border-slate-200/90 dark:border-sky-900/70 border-b-2"
               >
                 <Text className="text-[11px] font-bold text-[#0C85C7]">
-                  @{profile.username}
+                  {user ? `@${profile.username}` : 'Sign in'}
                 </Text>
               </TouchableOpacity>
 

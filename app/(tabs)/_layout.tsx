@@ -1,9 +1,9 @@
 // app/(tabs)/_layout.tsx
 import React from 'react';
 import { View, Text, TouchableOpacity, useColorScheme } from 'react-native';
-import { Tabs, useRouter } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import type { BottomTabBarProps } from 'expo-router/tabs';
 import { BookOpen, Headphones, Mic2, NotebookPen } from 'lucide-react-native';
 
 const TAB_META: Record<
@@ -27,11 +27,10 @@ const TAB_BOX_WIDTH = 92;
 const TAB_BOX_HEIGHT = 62;
 const TAB_RADIUS = 22;
 
-function CustomPillTabBar({ state, navigation }: BottomTabBarProps) {
+function CustomPillTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const insets = useSafeAreaInsets();
-  const router = useRouter();
 
   const barBg = isDark ? '#05080F' : '#FFFFFF';
   const borderTop = isDark ? '#111827' : '#E2E8F0';
@@ -65,23 +64,16 @@ function CustomPillTabBar({ state, navigation }: BottomTabBarProps) {
         const IconComponent = meta.Icon;
         const tint = focused ? activeTint : inactiveTint;
 
+        // Same press handling as Expo Router's default BottomTabBar (SDK 58
+        // passes `emitter` + `navigateToTab` to custom tab bars, not `navigation`).
         const onPress = () => {
-          let defaultPrevented = false;
-          if (navigation && typeof navigation.emit === 'function') {
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
-            defaultPrevented = Boolean(event?.defaultPrevented);
-          }
-
-          if (!focused && !defaultPrevented) {
-            if (navigation && typeof navigation.navigate === 'function') {
-              navigation.navigate(route.name as never);
-            } else {
-              router.navigate(`/(tabs)/${route.name}` as never);
-            }
+          const event = emitter.emit({
+            type: 'tabPress',
+            target: route.key,
+            canPreventDefault: true,
+          });
+          if (!focused && !event.defaultPrevented) {
+            navigateToTab(route.key);
           }
         };
 
@@ -90,6 +82,9 @@ function CustomPillTabBar({ state, navigation }: BottomTabBarProps) {
             key={route.key}
             onPress={onPress}
             activeOpacity={0.88}
+            accessibilityRole="tab"
+            accessibilityLabel={meta.label}
+            accessibilityState={{ selected: focused }}
             style={{
               width: TAB_BOX_WIDTH,
               height: TAB_BOX_HEIGHT,

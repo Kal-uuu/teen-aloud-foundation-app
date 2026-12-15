@@ -1,9 +1,12 @@
 // components/AuthAccountModal.tsx
-import { LogOut, UserCheck, X } from 'lucide-react-native';
+import { LogOut, Trash2, UserCheck, X } from 'lucide-react-native';
 import { useState } from 'react';
 import {
     ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     Text,
     TextInput,
     TouchableOpacity,
@@ -18,7 +21,7 @@ interface Props {
 }
 
 export function AuthAccountModal({ visible, onClose }: Props) {
-  const { user, profile, signIn, signUp, signOut } = useAuth();
+  const { user, profile, signIn, signUp, signOut, deleteAccount } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -62,6 +65,30 @@ export function AuthAccountModal({ visible, onClose }: Props) {
     onClose();
   };
 
+  const runDeleteAccount = async () => {
+    setErrorMsg('');
+    setSubmitting(true);
+    const res = await deleteAccount();
+    setSubmitting(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || 'Could not delete your account.');
+      return;
+    }
+    onClose();
+    Alert.alert('Account deleted', 'Your Teens Aloud account has been permanently deleted.');
+  };
+
+  const confirmDeleteAccount = () => {
+    Alert.alert(
+      'Delete your account?',
+      'This permanently deletes your profile, streaks and friend streaks. This cannot be undone. Notes saved on this device stay on this device.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete Account', style: 'destructive', onPress: runDeleteAccount },
+      ]
+    );
+  };
+
   return (
     <Modal
       visible={visible}
@@ -69,7 +96,10 @@ export function AuthAccountModal({ visible, onClose }: Props) {
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View className="flex-1 bg-black/75 justify-center px-5">
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        className="flex-1 bg-black/75 justify-center px-5"
+      >
         <View className="rounded-3xl p-5 bg-white dark:bg-[#0D1624] border border-slate-200 dark:border-slate-800 border-b-4 border-b-slate-300 dark:border-b-black">
           <View className="flex-row justify-between items-center">
             <View className="flex-row items-center gap-2">
@@ -99,9 +129,26 @@ export function AuthAccountModal({ visible, onClose }: Props) {
               >
                 <LogOut size={16} color="#EF8324" />
                 <Text className="text-xs font-extrabold text-[#EF8324]">
-                  {submitting ? 'Signing out...' : 'Sign Out'}
+                  {submitting ? 'Please wait...' : 'Sign Out'}
                 </Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={confirmDeleteAccount}
+                disabled={submitting}
+                accessibilityRole="button"
+                accessibilityLabel="Delete account"
+                className="mt-3 flex-row items-center justify-center gap-2 py-3 rounded-xl border border-rose-500/40"
+              >
+                <Trash2 size={16} color="#F43F5E" />
+                <Text className="text-xs font-extrabold text-rose-500">Delete Account</Text>
+              </TouchableOpacity>
+
+              {errorMsg ? (
+                <Text className="text-xs font-semibold text-rose-500 mt-2.5">
+                  {errorMsg}
+                </Text>
+              ) : null}
             </View>
           ) : (
             <View className="mt-3">
@@ -216,7 +263,7 @@ export function AuthAccountModal({ visible, onClose }: Props) {
             </View>
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

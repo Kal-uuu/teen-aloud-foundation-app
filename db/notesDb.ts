@@ -127,10 +127,10 @@ export async function getTimelineNotes(
         `SELECT * FROM quiet_time_notes ORDER BY entry_date DESC, updated_at DESC`
       );
 
+  // No sample notes here: a new user's timeline must be empty, not show
+  // notes they never wrote.
   if (!rows || rows.length === 0) {
-    return section
-      ? FALLBACK_TIMELINE_NOTES.filter((n) => n.section_type === section)
-      : FALLBACK_TIMELINE_NOTES;
+    return [];
   }
 
   return rows.map((r) => {

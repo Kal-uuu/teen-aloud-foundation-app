@@ -1,7 +1,7 @@
 // components/GradientAudioPlayer.tsx
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, Pressable } from 'react-native';
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { type AudioPlayer, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { Play, Pause, SkipBack, SkipForward, Headphones } from 'lucide-react-native';
@@ -19,6 +19,10 @@ function formatTime(seconds: number) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+// The Podcast and Sermons tabs each mount a player and tabs stay mounted, so
+// track which one owns playback (and the lock screen) and pause the other.
+let activePlayer: AudioPlayer | null = null;
+
 export function GradientAudioPlayer({ item, variant = 'gradient' }: Props) {
   const player = useAudioPlayer({ uri: item.audio_url });
   const status = useAudioPlayerStatus(player);
@@ -26,7 +30,16 @@ export function GradientAudioPlayer({ item, variant = 'gradient' }: Props) {
 
   useEffect(() => {
     player.replace({ uri: item.audio_url });
-  }, [item.audio_url, player]);
+    if (activePlayer === player) {
+      player.updateLockScreenMetadata({ title: item.title, artist: item.speaker });
+    }
+  }, [item.audio_url, item.title, item.speaker, player]);
+
+  useEffect(() => {
+    return () => {
+      if (activePlayer === player) activePlayer = null;
+    };
+  }, [player]);
 
   const currentSec = status.currentTime || 0;
   const totalSec = status.duration || item.duration_seconds || 1;
@@ -36,9 +49,22 @@ export function GradientAudioPlayer({ item, variant = 'gradient' }: Props) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     if (status.playing) {
       player.pause();
-    } else {
-      player.play();
+      return;
     }
+
+    if (activePlayer && activePlayer !== player) {
+      activePlayer.pause();
+      activePlayer.setActiveForLockScreen(false);
+    }
+    activePlayer = player;
+    // Lock screen / notification controls. On Android these are what keep
+    // playback alive in the background (otherwise it stops after ~3 min).
+    player.setActiveForLockScreen(true, {
+      title: item.title,
+      artist: item.speaker,
+      albumTitle: 'Teens Aloud Quiet Time',
+    });
+    player.play();
   };
 
   const skipBy = (deltaSec: number) => {

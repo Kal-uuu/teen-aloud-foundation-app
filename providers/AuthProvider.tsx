@@ -13,6 +13,7 @@ import {
   UserProfile,
   FALLBACK_PROFILE,
   ONBOARDED_STORAGE_KEY,
+  deleteMyAccount,
   fetchMyProfile,
   signInWithEmail,
   signOutUser,
@@ -20,6 +21,7 @@ import {
   supabase,
   syncUserStreak,
 } from '../services/supabase';
+import { toLocalIsoDate } from '../utils/localDate';
 
 interface AuthContextValue {
   session: Session | null;
@@ -38,6 +40,7 @@ interface AuthContextValue {
     displayName: string;
   }) => Promise<{ ok: boolean; error?: string; needsEmailConfirm?: boolean }>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<{ ok: boolean; error?: string }>;
   updateStreak: (nextStreak: number) => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -162,6 +165,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(FALLBACK_PROFILE);
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    setAuthError(null);
+    const { error } = await deleteMyAccount();
+    if (error) {
+      return { ok: false, error };
+    }
+    setSession(null);
+    setUser(null);
+    setProfile(FALLBACK_PROFILE);
+    return { ok: true };
+  }, []);
+
   const updateStreak = useCallback(
     async (nextStreak: number) => {
       const safeStreak = Math.max(0, nextStreak);
@@ -169,6 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         current_streak: safeStreak,
         longest_streak: Math.max(prev.longest_streak ?? 0, safeStreak),
+        last_quiet_time_date: toLocalIsoDate(),
       }));
 
       await syncUserStreak(user?.id ?? null, safeStreak);
@@ -193,6 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signOut,
+      deleteAccount,
       updateStreak,
       refreshProfile,
     }),
@@ -208,6 +225,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signOut,
+      deleteAccount,
       updateStreak,
       refreshProfile,
     ]
