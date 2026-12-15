@@ -17,7 +17,7 @@ import { useAuth } from '../providers/AuthProvider';
 const SECOND_SPLASH_VIDEO = require('../assets/videos/onboarding2.mp4');
 const END_TRIM_SECONDS = 0;
 // Adjust in px (e.g. 16 or 24) to shift the video slightly to the right
-const VIDEO_SHIFT_RIGHT = 20;,
+const VIDEO_SHIFT_RIGHT = 20;
 
 export default function SplashGateScreen() {
   const router = useRouter();
