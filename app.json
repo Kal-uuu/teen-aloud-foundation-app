@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "taf-quiet-time",
-    "slug": "taf-quiet-time",
+    "name": "M633 Devotional",
+    "slug": "m633-devotional",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -11,7 +11,8 @@
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "bundleIdentifier": "org.teensaloud.m633devotional"
     },
     "android": {
       "adaptiveIcon": {
@@ -24,7 +25,8 @@
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
-      ]
+      ],
+      "package": "org.teensaloud.m633devotional"
     },
     "web": {
       "bundler": "metro",
