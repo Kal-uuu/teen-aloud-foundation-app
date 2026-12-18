@@ -86,7 +86,9 @@ function CustomPillTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) 
             accessibilityLabel={meta.label}
             accessibilityState={{ selected: focused }}
             style={{
-              width: TAB_BOX_WIDTH,
+              // Shrinks on narrow phones (360dp) so all four tabs fit
+              flex: 1,
+              maxWidth: TAB_BOX_WIDTH,
               height: TAB_BOX_HEIGHT,
               alignItems: 'center',
               justifyContent: 'center',
@@ -111,7 +113,7 @@ function CustomPillTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) 
             {/* Fixed-size pill/slot container */}
             <View
               style={{
-                width: TAB_BOX_WIDTH,
+                width: '100%',
                 height: TAB_BOX_HEIGHT,
                 alignItems: 'center',
                 justifyContent: 'center',

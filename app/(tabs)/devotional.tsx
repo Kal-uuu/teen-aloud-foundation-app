@@ -1,6 +1,7 @@
 // app/(tabs)/devotional.tsx
 import React, { useState, useEffect } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   ScrollView,
@@ -58,6 +59,10 @@ export default function DevotionalScreen() {
   const [streakAdvancedToday, setStreakAdvancedToday] = useState(false);
 
   const weekDays = getWeekStrip(todayIso);
+
+  // Until the selected day's entry arrives, `devotional` still holds another
+  // day's text. Never show it (or save notes against it) under this date.
+  const isLoaded = devotional.publish_date === selectedDate;
 
   useEffect(() => {
     let active = true;
@@ -204,114 +209,125 @@ export default function DevotionalScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* 3D GRADIENT HERO CARD */}
-          <View className="mt-4 bg-[#062F4A] rounded-[24px] pb-[4px]">
-            <LinearGradient
-              colors={['#0C85C7', '#1E73BE', '#EF8324']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0.9 }}
-              style={{
-                borderRadius: 22,
-                padding: 20,
-                borderTopWidth: 1,
-                borderTopColor: 'rgba(255,255,255,0.35)',
-              }}
-            >
-              <Text className="text-[10px] font-extrabold text-white/85 tracking-widest">
-                {formatHeroDate(selectedDate)}
-              </Text>
-              <Text className="text-[26px] font-extrabold text-white mt-1.5 mb-4 tracking-tight">
-                {devotional.title}
-              </Text>
-
-              <View className="flex-row justify-between items-center">
-                <View className="bg-white px-3.5 py-1.5 rounded-full">
-                  <Text className="text-xs font-extrabold text-slate-900">
-                    By {devotional.author}
+          {!isLoaded ? (
+            <ActivityIndicator
+              size="large"
+              color="#0C85C7"
+              accessibilityLabel="Loading devotional"
+              style={{ marginTop: 64 }}
+            />
+          ) : (
+            <>
+              {/* 3D GRADIENT HERO CARD */}
+              <View className="mt-4 bg-[#062F4A] rounded-[24px] pb-[4px]">
+                <LinearGradient
+                  colors={['#0C85C7', '#1E73BE', '#EF8324']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0.9 }}
+                  style={{
+                    borderRadius: 22,
+                    padding: 20,
+                    borderTopWidth: 1,
+                    borderTopColor: 'rgba(255,255,255,0.35)',
+                  }}
+                >
+                  <Text className="text-[10px] font-extrabold text-white/85 tracking-widest">
+                    {formatHeroDate(selectedDate)}
                   </Text>
+                  <Text className="text-[26px] font-extrabold text-white mt-1.5 mb-4 tracking-tight">
+                    {devotional.title}
+                  </Text>
+
+                  <View className="flex-row justify-between items-center">
+                    <View className="bg-white px-3.5 py-1.5 rounded-full">
+                      <Text className="text-xs font-extrabold text-slate-900">
+                        By {devotional.author}
+                      </Text>
+                    </View>
+
+                    <View className="w-9 h-9 rounded-full bg-white/20 items-center justify-center">
+                      <ArrowRight size={17} color="#FFFFFF" />
+                    </View>
+                  </View>
+                </LinearGradient>
+              </View>
+
+              {/* 01 SCRIPTURE READING */}
+              <Tactile3DCard className="mt-4 !bg-[#EBF6FF] dark:!bg-[#0B192C] !border-[#C8E4FA] dark:!border-sky-800/80 !border-b-4 !border-b-[#B5D9F7] dark:!border-b-[#040B14]">
+                <View className="flex-row justify-between items-center mb-2">
+                  <Text className="text-[10px] font-extrabold text-[#0C85C7] dark:text-sky-400 tracking-widest">
+                    01  SCRIPTURE READING
+                  </Text>
+                  <TouchableOpacity onPress={handleShareVerse}>
+                    <Share2 size={16} color="#0C85C7" />
+                  </TouchableOpacity>
                 </View>
 
-                <View className="w-9 h-9 rounded-full bg-white/20 items-center justify-center">
-                  <ArrowRight size={17} color="#FFFFFF" />
-                </View>
-              </View>
-            </LinearGradient>
-          </View>
+                <Text className="text-[16px] font-semibold leading-6 text-slate-900 dark:text-slate-50">
+                  {devotional.scripture_text}
+                </Text>
 
-          {/* 01 SCRIPTURE READING */}
-          <Tactile3DCard className="mt-4 !bg-[#EBF6FF] dark:!bg-[#0B192C] !border-[#C8E4FA] dark:!border-sky-800/80 !border-b-4 !border-b-[#B5D9F7] dark:!border-b-[#040B14]">
-            <View className="flex-row justify-between items-center mb-2">
-              <Text className="text-[10px] font-extrabold text-[#0C85C7] dark:text-sky-400 tracking-widest">
-                01  SCRIPTURE READING
-              </Text>
-              <TouchableOpacity onPress={handleShareVerse}>
-                <Share2 size={16} color="#0C85C7" />
-              </TouchableOpacity>
-            </View>
+                <Text className="text-[11px] font-extrabold text-[#0C85C7] dark:text-sky-400 mt-2.5 tracking-wider">
+                  {devotional.scripture_reference}
+                </Text>
+              </Tactile3DCard>
 
-            <Text className="text-[16px] font-semibold leading-6 text-slate-900 dark:text-slate-50">
-              {devotional.scripture_text}
-            </Text>
-
-            <Text className="text-[11px] font-extrabold text-[#0C85C7] dark:text-sky-400 mt-2.5 tracking-wider">
-              {devotional.scripture_reference}
-            </Text>
-          </Tactile3DCard>
-
-          {/* 02 INSIGHT WITH A- / A+ */}
-          <Tactile3DCard className="mt-3.5 !bg-white dark:!bg-[#0D1624] !border-slate-200/90 dark:!border-slate-800 !border-b-4 !border-b-slate-300/90 dark:!border-b-black">
-            <View className="flex-row justify-between items-center mb-2">
-              <Text className="text-[10px] font-extrabold text-slate-400 tracking-widest">
-                02  INSIGHT
-              </Text>
-
-              <View className="flex-row items-center rounded-lg bg-slate-100 dark:bg-[#070C14] border border-slate-200/80 dark:border-slate-800 overflow-hidden">
-                <TouchableOpacity
-                  onPress={() => setInsightFontSize((s) => Math.max(13, s - 1))}
-                  className="px-2.5 py-1"
-                >
-                  <Text className="text-xs font-semibold text-slate-500">A-</Text>
-                </TouchableOpacity>
-                <View className="w-[1px] h-3.5 bg-slate-200 dark:bg-slate-800" />
-                <TouchableOpacity
-                  onPress={() => setInsightFontSize((s) => Math.min(20, s + 1))}
-                  className="px-2.5 py-1"
-                >
-                  <Text className="text-xs font-extrabold text-slate-800 dark:text-white">
-                    A+
+              {/* 02 INSIGHT WITH A- / A+ */}
+              <Tactile3DCard className="mt-3.5 !bg-white dark:!bg-[#0D1624] !border-slate-200/90 dark:!border-slate-800 !border-b-4 !border-b-slate-300/90 dark:!border-b-black">
+                <View className="flex-row justify-between items-center mb-2">
+                  <Text className="text-[10px] font-extrabold text-slate-400 tracking-widest">
+                    02  INSIGHT
                   </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
 
-            <Text
-              style={{ fontSize: insightFontSize, lineHeight: insightFontSize * 1.55 }}
-              className="text-slate-700 dark:text-slate-200"
-            >
-              {devotional.insight_body}
-            </Text>
-          </Tactile3DCard>
+                  <View className="flex-row items-center rounded-lg bg-slate-100 dark:bg-[#070C14] border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                    <TouchableOpacity
+                      onPress={() => setInsightFontSize((s) => Math.max(13, s - 1))}
+                      className="px-2.5 py-1"
+                    >
+                      <Text className="text-xs font-semibold text-slate-500">A-</Text>
+                    </TouchableOpacity>
+                    <View className="w-[1px] h-3.5 bg-slate-200 dark:bg-slate-800" />
+                    <TouchableOpacity
+                      onPress={() => setInsightFontSize((s) => Math.min(20, s + 1))}
+                      className="px-2.5 py-1"
+                    >
+                      <Text className="text-xs font-extrabold text-slate-800 dark:text-white">
+                        A+
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
 
-          {/* 03 PRAYER */}
-          <Tactile3DCard className="mt-3.5 !bg-[#FFF8F1] dark:!bg-[#1C130B] !border-[#F7DEC4] dark:!border-amber-900/70 !border-l-4 !border-l-[#EF8324] !border-b-4 !border-b-[#EAD0B3] dark:!border-b-[#0A0603]">
-            <Text className="text-[10px] font-extrabold text-[#EF8324] tracking-widest mb-2">
-              03  PRAYER
-            </Text>
-            <Text className="text-[15px] leading-[22px] font-medium text-[#8A4614] dark:text-orange-100">
-              {devotional.prayer_text}
-            </Text>
-          </Tactile3DCard>
+                <Text
+                  style={{ fontSize: insightFontSize, lineHeight: insightFontSize * 1.55 }}
+                  className="text-slate-700 dark:text-slate-200"
+                >
+                  {devotional.insight_body}
+                </Text>
+              </Tactile3DCard>
 
-          {/* 04 DATED QUIET TIME NOTES */}
-          <DatedNotePad
-            sectionType="devotional"
-            itemId={devotional.id}
-            itemTitle={devotional.title}
-            topicOrRef={devotional.scripture_reference}
-            entryDate={selectedDate}
-            titleLabel="Quiet Time Notes"
-            onSaved={handleNoteSaved}
-          />
+              {/* 03 PRAYER */}
+              <Tactile3DCard className="mt-3.5 !bg-[#FFF8F1] dark:!bg-[#1C130B] !border-[#F7DEC4] dark:!border-amber-900/70 !border-l-4 !border-l-[#EF8324] !border-b-4 !border-b-[#EAD0B3] dark:!border-b-[#0A0603]">
+                <Text className="text-[10px] font-extrabold text-[#EF8324] tracking-widest mb-2">
+                  03  PRAYER
+                </Text>
+                <Text className="text-[15px] leading-[22px] font-medium text-[#8A4614] dark:text-orange-100">
+                  {devotional.prayer_text}
+                </Text>
+              </Tactile3DCard>
+
+              {/* 04 DATED QUIET TIME NOTES */}
+              <DatedNotePad
+                sectionType="devotional"
+                itemId={devotional.id}
+                itemTitle={devotional.title}
+                topicOrRef={devotional.scripture_reference}
+                entryDate={selectedDate}
+                titleLabel="Quiet Time Notes"
+                onSaved={handleNoteSaved}
+              />
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
 
