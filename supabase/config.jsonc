@@ -501,6 +501,13 @@
       "verify_jwt": false,
       "import_map": "./functions/delete-account/deno.json",
       "entrypoint": "./functions/delete-account/index.ts"
+    },
+    "health": {
+      "enabled": true,
+      // Public on purpose: uptime monitors call it without a key.
+      "verify_jwt": false,
+      "import_map": "./functions/health/deno.json",
+      "entrypoint": "./functions/health/index.ts"
     }
   }
 }

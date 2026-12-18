@@ -52,20 +52,46 @@ export function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase().replace(/^@+/, '');
 }
 
-export async function isUsernameAvailable(username: string): Promise<boolean> {
+/**
+ * Uses the is_username_available() RPC (supabase/migrations/*_signup_hardening.sql)
+ * because signed-out users can't read profiles under RLS — a direct select
+ * always came back empty, so every username looked free.
+ * Returns null when the check itself fails (offline, RPC missing), so the
+ * caller can carry on and let the sign-up trigger handle clashes.
+ */
+export async function isUsernameAvailable(username: string): Promise<boolean | null> {
   const clean = normalizeUsername(username);
   if (!/^[a-z0-9_]{3,20}$/.test(clean) || !isSupabaseConfigured) {
     return false;
   }
 
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('username', clean)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc('is_username_available', {
+    candidate: clean,
+  });
 
-  if (error) return false;
-  return !data;
+  if (error || typeof data !== 'boolean') return null;
+  return data;
+}
+
+/** Turns auth/API errors into something a teen can act on. */
+export function friendlyAuthError(error: { message?: string; status?: number } | null): string {
+  const msg = error?.message ?? '';
+  if (error?.status === 429 || /rate limit|too many/i.test(msg)) {
+    return 'Lots of people are signing up right now. Please wait a minute and try again.';
+  }
+  if (/already registered|already exists/i.test(msg)) {
+    return 'An account with this email already exists. Try signing in instead.';
+  }
+  if (/invalid login credentials/i.test(msg)) {
+    return 'Email or password is incorrect.';
+  }
+  if (error?.status === 0 || /network|fetch/i.test(msg)) {
+    return 'No connection. Check your internet and try again.';
+  }
+  if ((error?.status ?? 0) >= 500 || /database error/i.test(msg)) {
+    return 'Something went wrong on our side. Please try again in a moment.';
+  }
+  return msg || 'Something went wrong. Please try again.';
 }
 
 export async function getCurrentSession(): Promise<Session | null> {
@@ -135,14 +161,11 @@ export async function signUpWithProfile(params: {
     };
   }
 
-  // Ensure unique @username before creating auth user
-  const { data: existing } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('username', cleanHandle)
-    .maybeSingle();
-
-  if (existing) {
+  // Ensure unique @username before creating the auth user. If two people grab
+  // the same name at the same instant, the handle_new_user trigger gives the
+  // second one a numbered variant instead of failing the sign-up.
+  const available = await isUsernameAvailable(cleanHandle);
+  if (available === false) {
     return { error: `@${cleanHandle} is already taken. Choose another username.` };
   }
 
@@ -159,25 +182,17 @@ export async function signUpWithProfile(params: {
   });
 
   if (error) {
-    return { error: error.message };
+    return { error: friendlyAuthError(error) };
   }
 
-  // Upsert profile row immediately if a session is active
-  if (data.user) {
-    await supabase.from('profiles').upsert(
-      {
-        id: data.user.id,
-        username: cleanHandle,
-        display_name: displayName,
-        avatar_url: `https://api.dicebear.com/9.x/avataaars/png?seed=${encodeURIComponent(
-          cleanHandle
-        )}`,
-        current_streak: 1,
-        longest_streak: 1,
-        last_quiet_time_date: toLocalIsoDate(),
-      },
-      { onConflict: 'id' }
-    );
+  // The handle_new_user trigger already created the profile (and picked the
+  // final username). Only fill in today's date — never re-send the username,
+  // which would fail if the trigger had to give this user a numbered variant.
+  if (data.user && data.session) {
+    await supabase
+      .from('profiles')
+      .update({ last_quiet_time_date: toLocalIsoDate() })
+      .eq('id', data.user.id);
   }
 
   return { needsEmailConfirm: !data.session };
@@ -199,7 +214,7 @@ export async function signInWithEmail(
   });
 
   if (error) {
-    return { error: error.message };
+    return { error: friendlyAuthError(error) };
   }
 
   return {};
